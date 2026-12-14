@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=block">
+<style>
+  :root { --ink: #36363B; --ink2: #5B5B62; --muted: #6F6F77; --rs: #DD8A9E; --rs-bg: #FBEDF1; --kicker: #AE7286; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 540px; height: 960px; overflow: hidden; }
+  body { font-family: "Zen Maru Gothic", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(420px 360px at 92% 4%, rgba(221,138,158,.20), transparent 70%),
+      radial-gradient(460px 420px at 4% 100%, rgba(166,176,214,.20), transparent 70%),
+      linear-gradient(180deg, #FFFFFF 0%, #FBF8F9 100%); }
+  .layer { position: absolute; inset: 0; will-change: opacity, transform; }
+  /* 見出し */
+  .title { position: absolute; left: 0; right: 0; top: 52px; text-align: center; }
+  .title .dash { width: 26px; height: 3px; border-radius: 2px; background: var(--rs); margin: 0 auto 18px; }
+  .title h1 { margin: 0; font-size: 31px; line-height: 1.42; font-weight: 700; letter-spacing: .1em; }
+  .title p { margin: 12px 0 0; font-size: 14px; color: var(--muted); letter-spacing: .06em; font-weight: 500; }
+  /* 端末 */
+  #phone { position: absolute; left: 100px; top: 236px; width: 340px; height: 712px; border-radius: 48px; background: #2E2E33;
+    padding: 10px; box-shadow: 0 30px 60px -24px rgba(40,30,50,.45), 0 4px 12px rgba(40,30,50,.12); }
+  #screen { position: relative; width: 320px; height: 692px; border-radius: 38px; overflow: hidden; background: #fff; }
+  #screen img.shot { position: absolute; left: 0; top: 0; width: 320px; height: 692.5px; opacity: 0; }
+  .tap { position: absolute; width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: rgba(54,54,59,.34); border: 2px solid rgba(255,255,255,.85); box-shadow: 0 2px 10px rgba(0,0,0,.18); opacity: 0; }
+  .ring { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; border: 2px solid rgba(221,138,158,.9); opacity: 0; }
+  /* ホーム画面（説明用） */
+  #home { position: absolute; inset: 0; opacity: 0;
+    background: radial-gradient(300px 300px at 80% 10%, #F6DCE4, transparent 70%), radial-gradient(300px 340px at 10% 90%, #DCE2F3, transparent 70%), #F3EFF3; }
+  #home .grid { position: absolute; left: 22px; right: 22px; top: 70px; display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 26px; justify-items: center; }
+  #home .ic { width: 56px; height: 56px; border-radius: 15px; background: rgba(255,255,255,.55); }
+  #home .app { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #home .app img { width: 56px; height: 56px; border-radius: 15px; box-shadow: 0 6px 14px -6px rgba(40,30,50,.35); }
+  #home .app span { font-size: 10px; font-weight: 700; color: #4b4b52; }
+  #home .dock { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 84px; border-radius: 30px; background: rgba(255,255,255,.45); display: flex; justify-content: space-around; align-items: center; }
+  #home .dock .ic { background: rgba(255,255,255,.7); }
+  #home .hint { position: absolute; left: 18px; right: 18px; bottom: 120px; background: rgba(255,255,255,.92); border-radius: 18px; padding: 12px 14px; font-size: 12px; font-weight: 700; color: var(--ink2); display: flex; align-items: center; gap: 10px; box-shadow: 0 10px 26px -12px rgba(40,30,50,.35); }
+  #home .hint b { color: var(--ink); }
+  #home .hint svg { flex: none; }
+  /* はじめ・おわり */
+  .cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding-bottom: 40px; }
+  .cover img { width: 124px; height: 124px; border-radius: 30px; box-shadow: 0 18px 40px -18px rgba(40,30,50,.45), 0 0 0 1px rgba(0,0,0,.04); }
+  .cover .kick { margin-top: 34px; font-size: 14px; letter-spacing: .24em; color: var(--kicker); font-weight: 700; }
+  .cover h1 { margin: 10px 0 0; font-size: 44px; letter-spacing: .14em; font-weight: 700; }
+  .cover p { margin: 22px 0 0; font-size: 15px; line-height: 1.9; color: var(--ink2); letter-spacing: .06em; font-weight: 500; }
+  .cover .url { margin-top: 30px; display: inline-block; padding: 12px 26px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 700; letter-spacing: .04em; }
+  .cover h2 { margin: 30px 0 0; font-size: 30px; line-height: 1.5; letter-spacing: .1em; font-weight: 700; }
+</style>
+</head>
+<body>
+  <div class="layer" id="intro">
+    <div class="cover">
+      <img src="icon.png" alt="">
+      <div class="kick">ミニマムカレンダー</div>
+      <h1>使い方ガイド</h1>
+      <p>大切な人と、時間を共有する。<br>はじめての方へ、基本の使い方をご紹介します。</p>
+    </div>
+  </div>
+  <div class="layer" id="titles"></div>
+  <div class="layer" id="phoneL">
+    <div id="phone"><div id="screen">
+      <div id="home">
+        <div class="grid" id="hgrid"></div>
+        <div class="hint"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#36363B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>共有ボタン →<b>「ホーム画面に追加」</b><br>アイコンから、すぐにひらけます</span></div>
+        <div class="dock"><i class="ic"></i><i class="ic"></i><i class="ic"></i><i class="ic"></i></div>
+      </div>
+      <div id="shots"></div>
+      <div class="ring" id="ring"></div>
+      <div class="tap" id="tap"></div>
+    </div></div>
+  </div>
+  <div class="layer" id="outro">
+    <div class="cover">
+      <img src="icon.png" alt="">
+      <h2>さっそく、<br>大切な人と<br>時間を共有しましょう。</h2>
+      <div class="url">calendar.rikutotakemoto.com</div>
+    </div>
+  </div>
+<script>
+const $ = (s) => document.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+const easeIO = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const K = 320 / 390; // 撮影した画面（390px幅）→ 端末内の表示
+let TL, shotEls = {}, titleEls = [];
+
+window.setup = (tl) => {
+  TL = tl;
+  // ホーム画面のアイコン（2段目の2番目に、このアプリ）
+  const g = $('#hgrid');
+  for (let i = 0; i < 16; i++) {
+    if (i === 5) g.insertAdjacentHTML('beforeend', '<div class="app" id="happ"><img src="icon.png" alt=""><span>カレンダー</span></div>');
+    else g.insertAdjacentHTML('beforeend', '<i class="ic"></i>');
+  }
+  const box = $('#shots');
+  const names = new Set();
+  for (const s of TL.scenes) for (const sh of s.shots) names.add(sh.name);
+  for (const n of names) { const im = new Image(); im.className = 'shot'; im.src = `../shots/${n}.png`; box.appendChild(im); shotEls[n] = im; }
+  for (const s of TL.scenes) {
+    if (!s.title) { titleEls.push(null); continue; }
+    const d = document.createElement('div');
+    d.className = 'title';
+    d.innerHTML = `<div class="dash"></div><h1>${s.title.join('<br>')}</h1><p>${s.sub}</p>`;
+    $('#titles').appendChild(d);
+    titleEls.push(d);
+  }
+  return Promise.all([document.fonts.ready, ...[...document.images].map((im) => im.decode().catch(() => {}))]);
+};
+
+window.seek = (t) => {
+  const S = TL.scenes;
+  const idx = S.findIndex((s, i) => t >= s.start && (i === S.length - 1 || t < S[i + 1].start));
+  // はじめ・おわり
+  const introEnd = S[1].start;
+  const io = 1 - ease((t - (introEnd - .45)) / .45);
+  const ii = ease(t / .7);
+  $('#intro').style.opacity = Math.min(io, ii);
+  $('#intro').style.transform = `translateY(${(1 - ii) * 14 - (1 - io) * 18}px)`;
+  const outro = S[S.length - 1];
+  const oi = ease((t - outro.start) / .6);
+  const fadeEnd = clamp((TL.total - t) / .8);
+  $('#outro').style.opacity = oi * fadeEnd;
+  $('#outro').style.transform = `translateY(${(1 - oi) * 16}px)`;
+  // 端末（ホーム画面〜今日）
+  const pin = ease((t - introEnd + .05) / .6);
+  const pout = 1 - ease((t - outro.start + .35) / .45);
+  $('#phoneL').style.opacity = Math.min(pin, pout);
+  $('#phoneL').style.transform = `translateY(${(1 - pin) * 40 + (1 - pout) * -20}px)`;
+  // 見出し
+  S.forEach((s, i) => {
+    const el = titleEls[i]; if (!el) return;
+    const end = i < S.length - 1 ? S[i + 1].start : TL.total;
+    const a = ease((t - s.start - .05) / .5);
+    const b = 1 - ease((t - (end - .3)) / .3);
+    el.style.opacity = Math.min(a, b);
+    el.style.transform = `translateY(${(1 - a) * 12}px)`;
+  });
+  // ホーム画面
+  const home = S.find((s) => s.home);
+  const hEnd = S[S.indexOf(home) + 1].start;
+  const hv = Math.min(ease((t - home.start) / .4), 1 - ease((t - hEnd + .1) / .35));
+  $('#home').style.opacity = hv;
+  const pop = (t - home.start - 2.4);
+  const sc = pop < 0 ? 0 : pop < .25 ? ease(pop / .25) * 1.12 : 1.12 - .12 * ease((pop - .25) / .2);
+  $('#happ').style.transform = `scale(${sc})`;
+  $('#happ').style.opacity = pop < 0 ? 0 : 1;
+  // 画面（撮影した画像）：前の画面から重ねて切り替える
+  const all = [];
+  for (const s of S) for (const sh of s.shots) all.push(sh);
+  let cur = -1;
+  all.forEach((sh, i) => { if (t >= sh.at) cur = i; });
+  for (const n in shotEls) shotEls[n].style.opacity = 0;
+  if (cur >= 0) {
+    const sh = all[cur];
+    const f = ease((t - sh.at) / .32);
+    if (cur > 0 && f < 1) shotEls[all[cur - 1].name].style.opacity = 1;
+    shotEls[sh.name].style.opacity = f;
+    // 次の場面へ移るとき（最後の画面）は、そのまま次の画像へ
+    // 「今日」は少しずつ寄る
+    for (const n in shotEls) shotEls[n].style.transform = '';
+    if (sh.name === 'today') { const z = clamp((t - sh.at) / 8); shotEls.today.style.transform = `scale(${1 + .05 * easeIO(z)})`; shotEls.today.style.transformOrigin = '50% 30%'; }
+  }
+  // タップ
+  let tp = null;
+  for (const sh of all) if (sh.tap != null && t >= sh.tap - .35 && t <= sh.tap + .5) tp = sh;
+  const tap = $('#tap'), ring = $('#ring');
+  if (tp) {
+    const x = tp.pos.x * K, y = tp.pos.y * K;
+    const d = t - tp.tap;
+    tap.style.left = ring.style.left = x + 'px';
+    tap.style.top = ring.style.top = y + 'px';
+    const press = d < 0 ? ease((d + .35) / .25) : 1 - ease(d / .45);
+    tap.style.opacity = press;
+    tap.style.transform = `scale(${d < 0 ? 1.15 - .15 * ease((d + .35) / .3) : .92})`;
+    ring.style.opacity = d < 0 ? 0 : (1 - ease(d / .5)) * .9;
+    ring.style.transform = `scale(${1 + 1.2 * ease(d / .5)})`;
+  } else { tap.style.opacity = 0; ring.style.opacity = 0; }
+};
+</script>
+</body>
+</html>
