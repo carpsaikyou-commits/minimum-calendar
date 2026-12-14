@@ -74,7 +74,7 @@ const P = {
   wand: '<path d="M4 20L15 9M13 7l2-2 4 4-2 2z"/><path d="M6 4v3M4.5 5.5h3M19 14v3M17.5 15.5h3"/>',
   table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9 9.5v10"/>',
   crown: '<path d="M4 17.5L3 8l5 4 4-6.5 4 6.5 5-4-1 9.5z"/><path d="M4.5 20.5h15"/>',
-  logo: '<rect x="5" y="6" width="14" height="13" rx="2.6"/><path d="M5 10h14M9 4v3.5M15 4v3.5"/>',
+  logo: '<rect x="5" y="6" width="14" height="13" rx="2.6"/><path d="M5 10h14M9 4v3.5M15 4v3.5M9 14.5l2.1 2.1 4-4.1"/>',
   sync: '<path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3L19.5 9"/><path d="M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-12.8 5.3L4.5 15"/><path d="M4.5 19.5V15H9"/>',
   question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 0 1 4.8.9c0 1.6-2.4 2-2.4 3.6M12 17.2v.1"/>',
   // 天気

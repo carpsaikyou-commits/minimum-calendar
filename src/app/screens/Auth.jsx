@@ -205,6 +205,7 @@ function Tutorial(props) {
         <h2>{s.t}</h2>
         <p>{s.d}</p>
         <div class="dots">{SLIDES.map((_, j) => <i class={j === i ? 'on' : ''} />)}</div>
+        <a class="tut-guide" href="/guide/" onClick={() => { localStorage.setItem('mc2_onboarded', '1'); updateSettings({ onboarded: true }); }}><Icon name="film" size={15} />動画で見る（1分半）</a>
       </div>
     </Sheet>
   );

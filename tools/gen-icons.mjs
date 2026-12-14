@@ -1,11 +1,11 @@
-// アプリアイコンを生成（マネーと同じ：白地＋黒の線の円＋線画の記号）
+// アプリアイコンを生成（マネーと同じ：白地＋黒の線の円＋線画の記号。記号はカレンダー＋チェック）
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = new URL('../public/icons/', import.meta.url).pathname;
 const glyph = (stroke) => `
   <rect x="34" y="38" width="60" height="54" rx="9" fill="none" stroke="${stroke}" stroke-width="8" stroke-linejoin="round"/>
   <path d="M34 55h60M50 30v14M78 30v14" fill="none" stroke="${stroke}" stroke-width="8" stroke-linecap="round"/>
-  <path d="M64 84s-11-6.2-11-13.3a5.6 5.6 0 0 1 11-1.6a5.6 5.6 0 0 1 11 1.6C75 77.8 64 84 64 84z" fill="${stroke}" stroke="${stroke}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  <path d="M51 73.5l9 8.5 17-17" fill="none" stroke="${stroke}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`;
 const svg = (size, { pad = 0, bg = '#fff', ring = true, stroke = '#2B2B30' } = {}) => {
   const s = 128 / (128 - pad * 2);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 128 128">

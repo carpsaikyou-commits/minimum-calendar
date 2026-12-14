@@ -121,7 +121,8 @@ function SettingsSheet(props) {
 
       <div class="set-h" style="margin-top:20px">その他</div>
       <div class="set-group">
-        <button class="set-row" onClick={() => { closeSheet(); setTimeout(openTutorial, 240); }}><span class="ibox sm"><Icon name="question" size={17} /></span><span class="grow"><div class="t">使い方を見る</div></span></button>
+        <a class="set-row" href="/guide/" style="text-decoration:none;color:inherit"><span class="ibox sm"><Icon name="film" size={17} /></span><span class="grow"><div class="t">使い方ガイド（動画）</div><div class="s">ナレーションつきの動画と、機能ごとの説明</div></span><Icon name="right" size={18} class="muted" /></a>
+        <button class="set-row" onClick={() => { closeSheet(); setTimeout(openTutorial, 240); }}><span class="ibox sm"><Icon name="question" size={17} /></span><span class="grow"><div class="t">はじめの説明をもう一度見る</div></span></button>
         <a class="set-row" href="/privacy" target="_blank" rel="noopener" style="text-decoration:none"><span class="ibox sm"><Icon name="lock" size={17} /></span><span class="grow"><div class="t">プライバシーポリシー</div></span><Icon name="right" size={18} class="muted" /></a>
         {me && <button class="set-row" onClick={async () => { if (await confirmDialog({ title: 'ログアウトしますか？', message: S.queue.length ? `まだ送信されていない変更が${S.queue.length}件あります。ログアウトすると失われます。` : 'この端末からアカウントの予定が消えます（サーバーには残ります）。', ok: 'ログアウト' })) { await logout(); closeSheet(); toast('ログアウトしました'); } }}><span class="ibox sm"><Icon name="logout" size={17} /></span><span class="grow"><div class="t">ログアウト</div></span></button>}
       </div>

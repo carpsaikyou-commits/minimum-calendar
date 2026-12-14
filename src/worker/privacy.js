@@ -72,7 +72,7 @@ export function privacyHtml(env) {
     ['お問い合わせ', `<p>本ポリシーに関するお問い合わせは、運営者のSNS等からご連絡ください。</p>`],
   ];
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>プライバシーポリシー｜ミニマムカレンダー</title><meta name="theme-color" content="#ffffff"><link rel="icon" href="/icons/icon-192.png">
+<title>プライバシーポリシー｜ミニマムカレンダー</title><meta name="theme-color" content="#ffffff"><link rel="icon" href="/icons/icon-192.png?v=2">
 <style>
 body{margin:0;background:#F5F5F7;color:#36363B;font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.85;-webkit-font-smoothing:antialiased}
 main{max-width:680px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom))}

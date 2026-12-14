@@ -5,6 +5,8 @@ import { ensureSchema } from './schema.js';
 import { runCron } from './cron.js';
 import ASSETS from './assets.gen.js';
 import { privacyHtml } from './privacy.js';
+import { guideHtml, guideJs } from './guide.js';
+import { serveMedia } from './media.js';
 
 const SECURITY = {
   'x-content-type-options': 'nosniff',
@@ -23,6 +25,19 @@ const CSP = [
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+// 使い方ガイド：動画・画像は同じサイトから（/guide/m/）
+const GUIDE_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://static.cloudflareinsights.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "media-src 'self'",
+  "connect-src 'self' https://cloudflareinsights.com",
+  "base-uri 'none'",
+  "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
 
@@ -60,6 +75,13 @@ export default {
       if (path.startsWith('/api/')) return await handleApi(request, env, url, ctx);
       if (path.startsWith('/feed/')) return await handleFeed(env, url);
       if (path === '/privacy') return new Response(privacyHtml(env), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600', ...SECURITY } });
+      if (path === '/guide') return Response.redirect(url.origin + '/guide/', 301);
+      if (path === '/guide/') return new Response(request.method === 'HEAD' ? null : guideHtml(), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600', 'content-security-policy': GUIDE_CSP, ...SECURITY } });
+      if (path === '/guide/guide.js') return new Response(guideJs, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=600', ...SECURITY } });
+      if (path.startsWith('/guide/m/') && (request.method === 'GET' || request.method === 'HEAD')) {
+        const r = await serveMedia(request, env, ctx, path.slice('/guide/m/'.length));
+        if (r) return r;
+      }
       if (request.method === 'GET' || request.method === 'HEAD') {
         const r = serveAsset(path, request);
         if (r) return r;

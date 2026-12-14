@@ -100,7 +100,7 @@ function TopBar({ tab, wide }) {
             <Icon name="down" size={16} class="muted" />
           </button>
         ) : (
-          <div class="brand"><img src="/icons/icon-192.png" alt="" width="30" height="30" />ミニマムカレンダー</div>
+          <div class="brand"><img src="/icons/icon-192.png?v=2" alt="" width="30" height="30" />ミニマムカレンダー</div>
         )}
         <div class="grow" />
         <SyncPill />
@@ -133,7 +133,7 @@ function TabBar({ tab }) {
 function SideBar({ tab }) {
   return (
     <aside class="side">
-      <div class="brand"><img src="/icons/icon-192.png" alt="" width="30" height="30" />ミニマムカレンダー</div>
+      <div class="brand"><img src="/icons/icon-192.png?v=2" alt="" width="30" height="30" />ミニマムカレンダー</div>
       <button class="btn primary block" onClick={() => newEvent({ date: S.ui.selected })}><Icon name="plus" size={18} />予定を追加</button>
       <nav class="side-nav" aria-label="メニュー">
         {TABS.map((t) => (

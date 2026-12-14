@@ -1,0 +1,15 @@
+{
+ "film": "film-ea272a35258f.mp4",
+ "filmSec": 88,
+ "poster": "poster-bf0f6edd431a.jpg",
+ "vtt": "captions-971cee62a6c6.vtt",
+ "img": {
+  "event": "s-event-c9a39a884132.webp",
+  "shift": "s-shift-6d342dc36225.webp",
+  "reader": "s-reader-84b93fb65f36.webp",
+  "share": "s-share-3c9dcc8318ef.webp",
+  "avail": "s-avail-322f8bf5d597.webp",
+  "wish": "s-wish-b4365947aa1a.webp",
+  "today": "s-today-886a09149d88.webp"
+ }
+}

@@ -550,6 +550,7 @@ button.set-row:active { opacity: .7; }
 .tut img { height: 150px; width: auto; margin: 0 auto 6px; display: block; }
 .tut h2 { font-size: 1.3rem; margin: 6px 0 6px; }
 .tut p { color: var(--ink2); margin: 0 auto; max-width: 320px; font-size: .95rem; }
+.tut-guide { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: .86rem; font-weight: 700; color: var(--ink2); text-decoration: none; background: var(--bg2); }
 .dots { display: flex; justify-content: center; gap: 6px; margin: 18px 0 4px; }
 .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line2); transition: width .2s; }
 .dots i.on { width: 20px; border-radius: 4px; background: var(--ink); }

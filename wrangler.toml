@@ -16,3 +16,9 @@ database_id = "00000000-0000-0000-0000-000000000000"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+# 使い方ガイドの動画・画像（利用者のデータとは別のデータベース）
+[[d1_databases]]
+binding = "MEDIA"
+database_name = "minimum-calendar-media-local"
+database_id = "00000000-0000-0000-0000-000000000001"

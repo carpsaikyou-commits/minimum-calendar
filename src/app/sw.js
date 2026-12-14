@@ -29,7 +29,8 @@ self.addEventListener('fetch', (e) => {
     }
     return;
   }
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/feed/') || url.pathname === '/privacy') return;
+  // サーバーで作るページ（ガイド・プライバシーポリシー）は、アプリの画面に置きかえない
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/feed/') || url.pathname === '/privacy' || url.pathname === '/guide' || url.pathname.startsWith('/guide/')) return;
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then((res) => {
       if (res.ok) caches.open(CACHE).then((c) => c.put('/', res.clone()));
@@ -52,8 +53,8 @@ self.addEventListener('push', (e) => {
   e.waitUntil(self.registration.showNotification(d.title || 'ミニマムカレンダー', {
     body: d.body || '',
     tag: d.tag || undefined,
-    icon: '/icons/icon-192.png',
-    badge: '/icons/badge-96.png',
+    icon: '/icons/icon-192.png?v=2',
+    badge: '/icons/badge-96.png?v=2',
     data: { url: d.url || '/' },
   }));
 });
