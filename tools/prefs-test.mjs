@@ -32,7 +32,9 @@ try {
   await page.waitForTimeout(500);
   await page.locator('.sheet input').first().fill('確認用の予定');
   await page.click('.sheet-f .btn.primary');
-  await page.waitForTimeout(3000);
+  // 端末への書き込みは少し遅れて行われるので、記録されるまで待つ（最大10秒）
+  await page.waitForFunction(() => { try { return !!JSON.parse(localStorage.getItem('mc2_acct')).settings.prefs.lastCat; } catch { return false; } }, null, { timeout: 10000 }).catch(() => {});
+  await page.waitForTimeout(1500);
   const local = await page.evaluate(() => JSON.parse(localStorage.getItem('mc2_acct') || '{}').settings.prefs);
   const server = (await call('GET', '/api/sync')).data.settings.prefs;
   ok(local.weather === false && local.weekStart === 1 && local.textSize === 'large' && !!local.lastCat, `端末：ほかの表示設定が残る（${JSON.stringify(local)}）`);
