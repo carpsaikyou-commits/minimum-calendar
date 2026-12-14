@@ -118,7 +118,9 @@ await a.page.click('.dialog button:has-text("停止する"), .sheet button:has-t
 ok(!(await a.page.isVisible('.sheet .share-list')), '共有を停止できる');
 await b.page.reload({ waitUntil: 'networkidle' }); await wait(b.page, 1500);
 await tab(b.page, 1); await wait(b.page, 700);
-ok(!(await b.page.$$eval('.bar', (els) => els.some((e) => e.textContent.startsWith('あ')))), '停止すると相手から見えなくなる');
+// 受信が終わるまで少しかかることがあるので、消えるまで待つ（最大8秒）
+const gone = await b.page.waitForFunction(() => ![...document.querySelectorAll('.bar')].some((e) => e.textContent.startsWith('あ')), null, { timeout: 8000 }).then(() => true, () => false);
+ok(gone, '停止すると相手から見えなくなる');
 
 await a.ctx.close(); await b.ctx.close();
 await A.post('/api/account/delete', { password: 'password-a' });

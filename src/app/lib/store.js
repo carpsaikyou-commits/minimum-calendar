@@ -79,7 +79,8 @@ function writeNow() {
   clearTimeout(saveTimer);
   const ok = S.me
     // settingsDirty：サーバーへまだ送っていない設定の変更がある（次に開いたときに送る）
-    ? writeLS(LS.acct, { me: S.me, settings: S.settings, settingsDirty, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, polls: S.polls, since: S.since, epoch: S.epoch, config: S.config })
+    // settingsLoaded：サーバーの設定を一度でも受け取ったか。settingsPending：受け取る前に端末で変えた設定（受け取った後に重ねる）
+    ? writeLS(LS.acct, { me: S.me, settings: S.settings, settingsDirty, settingsLoaded, settingsPending, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, polls: S.polls, since: S.since, epoch: S.epoch, config: S.config })
     : writeLS(LS.guest, { settings: S.settings, events: S.events, dayMarks: S.dayMarks });
   if (!ok) toast('端末の保存容量が足りません', { error: true });
 }
@@ -185,12 +186,20 @@ let settingsTimer = null;
 // 受信の途中で変えた設定・送った設定を、古い受信結果で戻さないための数
 let settingsSeq = 0; // 端末で設定を変えた回数
 let settingsAcks = 0; // サーバーが設定を受け取った回数
+// ログイン直後は、サーバーの設定を受け取るまで端末の設定は初期状態。
+// その間に設定を送ると、サーバーの設定が初期状態で上書きされるので、受け取るまでは送らずに変更分だけを覚えておく
+let settingsLoaded = true;
+let settingsPending = null;
+// 設定の一部を重ねる（prefs は一部だけを変え、ほかの表示設定を消さない）
+const mergeSettings = (base, patch) => {
+  const out = { ...base, ...patch };
+  if (patch.prefs) out.prefs = { ...(base.prefs || {}), ...patch.prefs };
+  return out;
+};
 export function updateSettings(patch) {
-  // prefs は一部だけを変える（ほかの表示設定を消さない）
-  const prevPrefs = S.settings.prefs || {};
   settingsSeq++;
-  S.settings = { ...S.settings, ...patch };
-  if (patch.prefs) S.settings.prefs = { ...prevPrefs, ...patch.prefs };
+  S.settings = mergeSettings(S.settings, patch);
+  if (S.me && !settingsLoaded) settingsPending = mergeSettings(settingsPending || {}, patch);
   persist();
   emit();
   if (!S.me) return;
@@ -199,7 +208,7 @@ export function updateSettings(patch) {
   settingsTimer = setTimeout(pushSettings, 700);
 }
 async function pushSettings() {
-  if (!S.me || !settingsDirty) return;
+  if (!S.me || !settingsDirty || !settingsLoaded) return;
   try {
     await put('/api/settings', { settings: S.settings });
     settingsAcks++;
@@ -309,8 +318,21 @@ export function pull(full = false) {
       const seq0 = settingsSeq, ack0 = settingsAcks;
       const d = await get('/api/sync' + q, { timeout: 45000 });
       S.me = d.me;
-      // 受信の途中で設定を変えた・送った場合は、その受信結果の設定は古いかもしれないので使わない（次の受信で合わせる）
-      if (!settingsDirty && settingsSeq === seq0 && settingsAcks === ack0) S.settings = normalizeSettings(d.settings);
+      if (!settingsLoaded) {
+        // ログイン後に初めて受け取った設定：その前に端末で変えた分だけを重ねて送る
+        S.settings = normalizeSettings(d.settings);
+        if (settingsPending) S.settings = mergeSettings(S.settings, settingsPending);
+        settingsLoaded = true;
+        if (settingsPending) {
+          settingsPending = null;
+          settingsDirty = true;
+          clearTimeout(settingsTimer);
+          settingsTimer = setTimeout(pushSettings, 0);
+        } else settingsDirty = false;
+      } else if (!settingsDirty && settingsSeq === seq0 && settingsAcks === ack0) {
+        // 受信の途中で設定を変えた・送った場合は、その受信結果の設定は古いかもしれないので使わない（次の受信で合わせる）
+        S.settings = normalizeSettings(d.settings);
+      }
       S.groups = d.groups || [];
       S.invites = d.invites || [];
       S.dayMarks = d.dayMarks || {};
@@ -427,6 +449,9 @@ function loadAccountCache(acct) {
   S.me = acct.me;
   S.settings = normalizeSettings(acct.settings);
   settingsDirty = !!acct.settingsDirty;
+  // 以前の形式の保存内容には記録がない：サーバーから受け取った設定として扱う（これまでと同じ動き）
+  settingsLoaded = acct.settingsLoaded !== false;
+  settingsPending = acct.settingsPending || null;
   S.events = acct.events || {};
   S.groups = acct.groups || [];
   S.invites = acct.invites || [];
@@ -494,6 +519,8 @@ async function enterAccount(me, { keepGuest } = {}) {
   S.net.authExpired = false;
   if (!sameUser) {
     settingsDirty = false;
+    settingsLoaded = false;
+    settingsPending = null;
     clearTimeout(settingsTimer);
     S.events = {};
     S.groups = [];
@@ -554,6 +581,7 @@ export async function logout() {
   localStorage.removeItem(LS.queue);
   acked = [];
   settingsDirty = false;
+  settingsPending = null;
   clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
   S.polls = [];
@@ -571,6 +599,7 @@ export function forgetAccount() {
   localStorage.removeItem(LS.queue);
   acked = [];
   settingsDirty = false;
+  settingsPending = null;
   clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
   S.polls = [];
