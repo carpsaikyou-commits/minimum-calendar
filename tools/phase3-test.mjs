@@ -114,6 +114,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+if (process.env.DEBUG) page.on('request', (r) => { if (/\/api\//.test(r.url())) console.log('   [req]', r.method(), r.url().replace(/^https?:\/\/[^/]+/, '')); });
 if (process.env.DEBUG) page.on('response', async (r) => { if (/\/api\/(wishes|groups)/.test(r.url())) console.log('   [res]', r.request().method(), r.url().replace(/^https?:\/\/[^/]+/, ''), r.status(), r.status() >= 400 ? await r.text().catch(() => '') : ''); });
 const wait = (ms) => page.waitForTimeout(ms);
 const top = () => page.locator('.sheet:not(.leaving)').last();
@@ -254,6 +255,7 @@ try {
   ok((await B.get('/api/sync')).data.events.some((e) => e.id === evs[0].id), 'ゆうとのカレンダーにも予定が見える');
   await top().locator('.sheet-f button:has-text("完了にする")').click();
   await wait(800);
+  if (process.env.DEBUG) await shot('p3-06b-done');
   await page.keyboard.press('Escape');
   await wait(400);
   ok(await page.isVisible('.wish-list'), 'Esc で閉じるのは、いちばん上のシートだけ');

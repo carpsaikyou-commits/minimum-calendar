@@ -152,9 +152,16 @@ function WishDetail(props) {
       },
     });
   };
+  const [busy, setBusy] = useState(false);
+  // 押したらすぐに表示を切り替え、失敗したら元に戻す（通信が遅くても反応がわかるように）
   const toggleDone = async () => {
-    try { const r = await patch(`/api/wishes/${w.id}`, { done: !w.done }); set(r.wish); toast(r.wish.done ? '完了にしました' : '未完了に戻しました'); ctx.after(); }
-    catch (e) { errToast(e); }
+    if (busy) return;
+    const prev = w;
+    setBusy(true);
+    set({ ...w, done: !w.done });
+    try { const r = await patch(`/api/wishes/${w.id}`, { done: !prev.done }); set(r.wish); toast(r.wish.done ? '完了にしました' : '未完了に戻しました'); ctx.after(); }
+    catch (e) { set(prev); errToast(e); }
+    finally { setBusy(false); }
   };
   const remove = async () => {
     if (!(await confirmDialog({ title: `「${w.title}」を削除しますか？`, message: 'グループのメンバー全員のリストから消えます。作った予定は消えません。', ok: '削除する', danger: true }))) return;
@@ -170,7 +177,7 @@ function WishDetail(props) {
         <>
           {canDelete && <button class="btn danger" onClick={remove} aria-label="削除"><Icon name="trash" size={18} /></button>}
           <button class="btn" onClick={() => openSheet(WishEditor, { ...ctx, w, onSaved: set })}><Icon name="pen" size={18} />編集</button>
-          <button class="btn primary" onClick={toggleDone}><Icon name={w.done ? 'undo' : 'check'} size={18} />{w.done ? '未完了に戻す' : '完了にする'}</button>
+          <button class="btn primary" onClick={toggleDone} disabled={busy}><Icon name={w.done ? 'undo' : 'check'} size={18} />{w.done ? '未完了に戻す' : '完了にする'}</button>
         </>
       ) : null}>
       {w.image && !badImg && <img class="wish-img" src={imgUrl(w)} alt={`${w.title}の画像`} onError={() => setBadImg(true)} />}
