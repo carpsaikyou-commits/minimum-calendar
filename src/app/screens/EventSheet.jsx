@@ -9,6 +9,7 @@ import { addDays, todayLocal, toMin, fromMin, diffDays, parts, isDate } from '..
 import { rruleLabel } from '../../shared/recur.js';
 import { EventWeather, MapLink } from './Weather.jsx';
 import { openEventReader } from './EventReader.jsx';
+import { get, post, put, del } from '../lib/api.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -115,7 +116,8 @@ export function EventEditor(props) {
     }
     return e;
   });
-  const [more, setMore] = useState(() => !!(initial.loc || initial.memo || initial.rrule || (initial.notify || []).length) && initial.kind !== 'anniv');
+  const [more, setMore] = useState(() => !!(initial.loc || initial.memo || initial.rrule || (initial.notify || []).length || (initial.meta && (initial.meta.url || initial.meta.meet || initial.meta.check))) && initial.kind !== 'anniv');
+  const [ckNew, setCkNew] = useState('');
   const [err, setErr] = useState('');
   const [titleFocus, setTitleFocus] = useState(false);
   const titleRef = useRef();
@@ -189,6 +191,16 @@ export function EventEditor(props) {
       if (out.endDate === out.date && out.end <= out.start) out.endDate = addDays(out.date, 1);
       if (diffDays(out.date, out.endDate) > 1 && out.end > out.start) { /* 複数日の時間指定 */ }
     }
+    // URL・持ち物リスト
+    const meta = { ...(out.meta || {}) };
+    const url = String(meta.url || '').trim();
+    if (url) {
+      try { const u = new URL(/^https?:\/\//i.test(url) ? url : 'https://' + url); if (!/^https?:$/.test(u.protocol)) throw 0; meta.url = u.href; } catch { setErr('URLが正しくありません'); return; }
+    } else delete meta.url;
+    if (!String(meta.meet || '').trim()) delete meta.meet; else meta.meet = meta.meet.trim();
+    const ck = (meta.check || []).map((c) => ({ t: String(c.t || '').trim(), d: !!c.d })).filter((c) => c.t);
+    if (ck.length) meta.check = ck; else delete meta.check;
+    out.meta = meta;
     if (out.vis === 'groups' && !out.groups.length) out.vis = 'private';
     if (out.vis === 'members' && !out.members.length) out.vis = 'private';
     if (out.vis !== 'groups') { out.groups = []; out.busyGroups = []; }
@@ -383,7 +395,7 @@ export function EventEditor(props) {
 
       {/* 詳細 */}
       {!more && !isAnniv ? (
-        <button class="btn line block" onClick={() => setMore(true)}><Icon name="plus" size={17} />場所・通知・繰り返し・メモ</button>
+        <button class="btn line block" onClick={() => setMore(true)}><Icon name="plus" size={17} />場所・通知・繰り返し・メモ・持ち物</button>
       ) : (
         <>
           {!isAnniv && (
@@ -422,6 +434,34 @@ export function EventEditor(props) {
               <span class="lb"><Icon name="note" size={15} />メモ</span>
               <textarea class="input" value={ev.memo} onInput={(e) => set({ memo: e.currentTarget.value })} maxLength={4000} rows={3} />
             </label>
+          )}
+          {!isAnniv && !isShift && (
+            <>
+              <label class="field">
+                <span class="lb"><Icon name="link" size={15} />URL</span>
+                <input class="input" type="url" inputMode="url" value={(ev.meta && ev.meta.url) || ''} placeholder="例：お店や申し込みページ" maxLength={500} onInput={(e) => set({ meta: { ...(ev.meta || {}), url: e.currentTarget.value } })} />
+              </label>
+              <label class="field">
+                <span class="lb"><Icon name="users" size={15} />集合場所・待ち合わせ</span>
+                <input class="input" value={(ev.meta && ev.meta.meet) || ''} placeholder="例：18:20 渋谷駅ハチ公前" maxLength={120} onInput={(e) => set({ meta: { ...(ev.meta || {}), meet: e.currentTarget.value } })} />
+              </label>
+              <div class="field">
+                <span class="lb"><Icon name="check" size={15} />持ち物・やることリスト</span>
+                {((ev.meta && ev.meta.check) || []).map((c, i) => (
+                  <div class="row ck-edit">
+                    <input type="checkbox" checked={c.d} aria-label={`${c.t} を済みにする`} onChange={(e) => { const l = [...ev.meta.check]; l[i] = { ...c, d: e.currentTarget.checked }; set({ meta: { ...ev.meta, check: l } }); }} />
+                    <input class="input grow" value={c.t} maxLength={80} aria-label="項目" onInput={(e) => { const l = [...ev.meta.check]; l[i] = { ...c, t: e.currentTarget.value }; set({ meta: { ...ev.meta, check: l } }); }} />
+                    <button class="icon-btn sm" aria-label={`${c.t} を消す`} onClick={() => set({ meta: { ...ev.meta, check: ev.meta.check.filter((_, j) => j !== i) } })}><Icon name="x" size={16} /></button>
+                  </div>
+                ))}
+                <div class="row">
+                  <input class="input grow" value={ckNew} maxLength={80} placeholder="例：チケット、会費" aria-label="追加する項目" enterkeyhint="done"
+                    onInput={(e) => setCkNew(e.currentTarget.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && ckNew.trim()) { e.preventDefault(); set({ meta: { ...(ev.meta || {}), check: [...((ev.meta && ev.meta.check) || []), { t: ckNew.trim(), d: false }].slice(0, 40) } }); setCkNew(''); } }} />
+                  <button class="btn sm line" disabled={!ckNew.trim()} onClick={() => { set({ meta: { ...(ev.meta || {}), check: [...((ev.meta && ev.meta.check) || []), { t: ckNew.trim(), d: false }].slice(0, 40) } }); setCkNew(''); }}><Icon name="plus" size={15} />追加</button>
+                </div>
+              </div>
+            </>
           )}
           {!isAnniv && !isShift && !limited && <button class="link-btn" onClick={saveAsTemplate}><Icon name="star" size={15} />この内容をテンプレートに保存</button>}
         </>
@@ -487,9 +527,88 @@ export function EventDetail(props) {
         {anniv && <div class="rowi"><span class="ibox" style={colorVars('rose')}><Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={20} /></span><div class="grow">{anniv.days === 0 ? '今日です' : `あと${anniv.days}日`}</div></div>}
         {ev.loc && <div class="rowi"><span class="ibox"><Icon name="pin" size={20} /></span><div class="grow" style="min-width:0"><div class="ttl" style="overflow-wrap:anywhere">{ev.loc}</div><div style="margin-top:6px"><MapLink q={ev.loc} /></div></div></div>}
         {!ev.busy && ev.kind !== 'anniv' && <EventWeather ev={ev} date={d} editable={mine} />}
+        {ev.meta && ev.meta.meet && !ev.busy && <div class="rowi"><span class="ibox"><Icon name="users" size={20} /></span><div class="grow"><div class="sub">集合場所</div><div class="ttl" style="overflow-wrap:anywhere">{ev.meta.meet}</div></div></div>}
+        {ev.meta && ev.meta.url && !ev.busy && <div class="rowi"><span class="ibox"><Icon name="link" size={20} /></span><div class="grow" style="min-width:0"><a class="ev-url" href={ev.meta.url} target="_blank" rel="noopener noreferrer">{ev.meta.url.replace(/^https?:\/\//, '').slice(0, 80)}</a></div></div>}
         {ev.memo && <div class="rowi"><span class="ibox"><Icon name="note" size={20} /></span><div class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">{ev.memo}</div></div>}
+        {ev.meta && ev.meta.check && ev.meta.check.length > 0 && !ev.busy && <CheckList ev={ev} canEdit={canEdit} />}
         {mine && <div class="rowi"><span class="ibox"><Icon name={ev.vis === 'private' ? 'lock' : 'users'} size={20} /></span><div class="grow"><div class="sub">{ev.vis === 'private' ? '自分だけ' : `共有：${share || '―'}`}{(ev.notify || []).length ? `・通知 ${(ev.notify || []).map((n) => notifyLabel(n, ev.allDay)).join('、')}` : ''}</div></div></div>}
       </div>
+      {S.me && !ev.busy && !ext && ev.kind !== 'shift' && ev.vis && ev.vis !== 'private' && !String(ev.id).startsWith('local') && <Social ev={ev} />}
     </Sheet>
   );
 }
+
+// ---------- 持ち物・やることリスト（詳細からチェックできる） ----------
+function CheckList({ ev, canEdit }) {
+  const list = ev.meta.check;
+  const done = list.filter((c) => c.d).length;
+  const toggle = (i) => {
+    if (!canEdit) return;
+    const l = list.map((c, j) => (j === i ? { ...c, d: !c.d } : c));
+    saveEvent({ ...ev, meta: { ...ev.meta, check: l } }, { label: l[i].d ? `「${l[i].t}」を済みにしました` : `「${l[i].t}」を未完了に戻しました`, undo: false, quiet: true });
+  };
+  return (
+    <div class="rowi" style="align-items:flex-start">
+      <span class="ibox"><Icon name="check" size={20} /></span>
+      <div class="grow">
+        <div class="sub" style="margin-bottom:4px">持ち物・やること（{done}/{list.length}）</div>
+        {list.map((c, i) => (
+          <label class={'ck-row' + (c.d ? ' done' : '')}>
+            <input type="checkbox" checked={c.d} disabled={!canEdit} onChange={() => toggle(i)} />
+            <span>{c.t}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- 出欠・コメント（共有した予定） ----------
+const RSVP = [{ v: 'yes', l: '参加', mark: '○' }, { v: 'maybe', l: '未定', mark: '△' }, { v: 'no', l: '不参加', mark: '×' }];
+function Social({ ev }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState('');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    get(`/api/events/${ev.id}/social`).then((r) => alive && setD(r)).catch((e) => alive && setErr(e.status === 0 ? 'オフラインのため、出欠とコメントを読み込めません' : e.status === 404 ? '' : e.message));
+    return () => { alive = false; };
+  }, [ev.id]);
+  if (err) return <p class="hint" style="margin:12px 4px 0">{err}</p>;
+  if (!d) return null;
+  const rsvp = async (v) => { try { setD(await put(`/api/events/${ev.id}/rsvp`, { status: d.mine === v ? null : v })); } catch (e) { toast(e.message, { error: true }); } };
+  const send = async () => {
+    if (!text.trim()) return;
+    setBusy(true);
+    try { setD(await post(`/api/events/${ev.id}/comments`, { text: text.trim() })); setText(''); } catch (e) { toast(e.message, { error: true }); } finally { setBusy(false); }
+  };
+  const remove = async (c) => { if (await confirmDialog({ title: 'コメントを削除しますか？', ok: '削除', danger: true })) { try { setD(await del(`/api/events/${ev.id}/comments/${c.id}`)); } catch (e) { toast(e.message, { error: true }); } } };
+  const count = (v) => d.rsvp.filter((r) => r.status === v);
+  return (
+    <div class="social">
+      <div class="set-h">出欠</div>
+      <div class="po-ans" role="group" aria-label="出欠">
+        {RSVP.map((r) => <button class={'po-a ' + r.v + (d.mine === r.v ? ' on' : '')} aria-pressed={d.mine === r.v} onClick={() => rsvp(r.v)}><span class="mk">{r.mark}</span>{r.l}</button>)}
+      </div>
+      {d.rsvp.length > 0 && (
+        <div class="small" style="margin:8px 2px 0;color:var(--ink2);line-height:1.7">
+          {RSVP.map((r) => count(r.v).length ? <div><b>{r.mark} {r.l} {count(r.v).length}</b>：{count(r.v).map((x) => x.user.name).join('、')}</div> : null)}
+        </div>
+      )}
+      <div class="set-h" style="margin-top:16px">コメント{d.comments.length ? `（${d.comments.length}）` : ''}</div>
+      {d.comments.map((c) => (
+        <div class="cm">
+          <Avatar p={c.user} size="sm" />
+          <div class="grow"><div class="cm-h"><b>{c.user.name}</b><span class="muted">{cmTime(c.at)}</span>{c.canDelete && <button class="link-btn" style="margin-left:auto" onClick={() => remove(c)}>削除</button>}</div><div class="cm-t">{c.text}</div></div>
+        </div>
+      ))}
+      <div class="row" style="margin-top:8px">
+        <input class="input grow" value={text} maxLength={500} placeholder="コメントを書く" aria-label="コメント" onInput={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) send(); }} />
+        <button class="btn sm primary" onClick={send} disabled={busy || !text.trim()}>送信</button>
+      </div>
+      <p class="hint" style="margin:8px 2px 0">出欠とコメントは、この予定を共有しているメンバーに表示されます。</p>
+    </div>
+  );
+}
+const cmTime = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };

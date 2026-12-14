@@ -13,6 +13,7 @@ import { openSettings } from './screens/Settings.jsx';
 import { openTutorial, openAuth, openForgot } from './screens/Auth.jsx';
 import { newEvent, openEvent } from './screens/EventSheet.jsx';
 import { PollGuestSheet, openPoll } from './screens/Poll.jsx';
+import { openSearch } from './screens/Search.jsx';
 import { startWeather, refreshHome } from './lib/weather.js';
 
 const TABS = [
@@ -103,6 +104,7 @@ function TopBar({ tab, wide }) {
         )}
         <div class="grow" />
         <SyncPill />
+        {showScope && <button class="icon-btn" onClick={openSearch} aria-label="予定をさがす"><Icon name="search" size={21} /></button>}
         {wide && <button class="icon-btn" onClick={() => newEvent({ date: S.ui.selected })} aria-label="予定を追加"><Icon name="plus" /></button>}
         <button class="icon-btn" onClick={openSettings} aria-label="設定・アカウント">
           {S.me ? <Avatar p={S.me} size="sm" /> : <Icon name="user" size={22} />}

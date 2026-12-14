@@ -4,6 +4,7 @@ import { getSession, createSession, destroySession, sessionCookie, register, log
 import { loadCircle, visibleEvents, changedEvents, applyOps } from './events.js';
 import * as G from './groups.js';
 import * as P from './polls.js';
+import * as SO from './social.js';
 import { availability } from './avail.js';
 import { vapidKeys, subscribe, unsubscribe, sendToUser } from './push.js';
 import { aiProvider, readShift } from './ai.js';
@@ -195,6 +196,7 @@ export async function handleApi(request, env, url, ctx) {
     const groups = (await env.DB.prepare('SELECT group_id FROM members WHERE user_id = ?').bind(me).all()).results;
     for (const g of groups) await G.removeMember(env, g.group_id, me);
     await P.pruneForUser(env, me);
+    await SO.pruneSocialForUser(env, me);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM event_shares WHERE event_id IN (SELECT id FROM events WHERE owner_id = ?)').bind(me),
       env.DB.prepare('DELETE FROM events WHERE owner_id = ?').bind(me),
@@ -262,8 +264,21 @@ export async function handleApi(request, env, url, ctx) {
   }
   if (path === '/api/events/batch' && method === 'POST') {
     const b = await readJson(request, 2_000_000);
-    return json(await applyOps(env, me, b.ops));
+    const { notices, ...res } = await applyOps(env, me, b.ops);
+    // 共有している予定の変更・中止をメンバーに知らせる（応答は待たせない）
+    if (notices && notices.length) {
+      const job = SO.notifyChanges(env, me, notices).catch((e) => console.log('notify change error', e && e.message));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    }
+    return json(res);
   }
+  if (p[1] === 'events' && p[2] && p[3] === 'social' && method === 'GET') return json(await SO.getSocial(env, me, p[2]));
+  if (p[1] === 'events' && p[2] && p[3] === 'comments' && !p[4] && method === 'POST') {
+    if (!(await rateLimit(env, 'cm:' + me, 120, 3600))) fail(429, 'コメントが多すぎます。しばらくお待ちください');
+    return json(await SO.addComment(env, me, p[2], await readJson(request)));
+  }
+  if (p[1] === 'events' && p[2] && p[3] === 'comments' && p[4] && method === 'DELETE') return json(await SO.deleteComment(env, me, p[2], p[4]));
+  if (p[1] === 'events' && p[2] && p[3] === 'rsvp' && method === 'PUT') return json(await SO.setRsvp(env, me, p[2], await readJson(request)));
   if (path === '/api/settings' && method === 'PUT') {
     const b = await readJson(request, 150000);
     const fresh = await getUser(env, me);

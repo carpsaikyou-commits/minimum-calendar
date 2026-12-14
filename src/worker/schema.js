@@ -183,6 +183,24 @@ export const SCHEMA = [
     PRIMARY KEY (poll_id, id)
   )`,
   `CREATE INDEX IF NOT EXISTS poll_voters_user ON poll_voters(user_id)`,
+  // v6：共有した予定のコメントと出欠
+  `CREATE TABLE IF NOT EXISTS event_comments (
+    event_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS event_comments_user ON event_comments(user_id)`,
+  `CREATE TABLE IF NOT EXISTS event_rsvp (
+    event_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS event_rsvp_user ON event_rsvp(user_id)`,
   `CREATE TABLE IF NOT EXISTS wx_cache (
     key TEXT PRIMARY KEY,
     data TEXT NOT NULL,
@@ -198,7 +216,7 @@ export const ALTERS = [
   'ALTER TABLE users ADD COLUMN recovery_at INTEGER',
 ];
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 let ensured = false;
 export async function ensureSchema(env) {

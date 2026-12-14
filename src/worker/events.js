@@ -55,7 +55,7 @@ export async function loadCircle(env, userId) {
   return { userId, roles, groupMembers, coMembers, shiftRules };
 }
 
-async function sharesFor(env, ids) {
+export async function sharesFor(env, ids) {
   const map = new Map();
   if (!ids.length) return map;
   for (let i = 0; i < ids.length; i += 400) {
@@ -316,6 +316,7 @@ export async function applyOps(env, me, ops) {
   const now = Date.now();
   const stmts = [];
   const results = [];
+  const notices = []; // 共有している予定の変更・中止（メンバーへのお知らせ用）
   for (const o of ops) {
     try {
       if (o.op === 'delete') {
@@ -328,6 +329,7 @@ export async function applyOps(env, me, ops) {
         if (isConflict(o, row)) { results.push({ id, status: 'conflict' }); continue; }
         stmts.push(env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ?, updated_by = ? WHERE id = ?').bind(now, now, me, id));
         results.push({ id, status: 'ok' });
+        if (row.kind !== 'shift' && liveShares(shares.get(id)).length) notices.push({ type: 'cancel', row, shares: liveShares(shares.get(id)) });
         continue;
       }
       if (o.op !== 'upsert' || !o.event) fail(400, '操作が不正です');
@@ -354,9 +356,13 @@ export async function applyOps(env, me, ops) {
         e.vis = row.visibility;
         e.detail = row.detail;
         e.notify = parseJ(row.notify, []);
-        e.meta = { ...parseJ(row.meta, {}), ...(row.kind === 'shift' ? {} : {}) };
+        // 編集できるメンバーは、URL・集合場所・持ち物リストも変えられる（それ以外の付加情報は持ち主のまま）
+        const own = parseJ(row.meta, {});
+        if (row.kind !== 'shift') for (const k of ['url', 'meet', 'check']) { if (e.meta[k] !== undefined) own[k] = e.meta[k]; else delete own[k]; }
+        e.meta = own;
         e.src = row.source;
         stmts.push(...upsertStatements(env, e, row.owner_id, me, now, row.created_at));
+        if (row.kind !== 'shift' && !row.deleted_at && changedWhen(row, e)) notices.push({ type: 'change', row, e, shares: liveShares(shares.get(row.id)) });
         continue;
       }
       if (row && (row.source === 'icsub' || row.source === 'google')) fail(403, '外部カレンダーの予定は編集できません');
@@ -374,6 +380,13 @@ export async function applyOps(env, me, ops) {
       if (e.vis === 'private') { e.groups = []; e.busyGroups = []; e.members = []; }
       stmts.push(...upsertStatements(env, e, me, me, now, row ? row.created_at : now));
       stmts.push(...shareStatements(env, e, row ? (shares.get(row.id) || []).length > 0 : false));
+      // 共有していた予定の日時・場所・タイトルが変わった（共有をやめた相手には知らせない）
+      if (row && !row.deleted_at && row.kind !== 'shift' && e.vis !== 'private' && changedWhen(row, e)) {
+        const before = liveShares(shares.get(row.id));
+        const after = new Set([...(e.vis === 'groups' ? e.groups.map((g) => 'group:' + g) : []), ...(e.vis === 'members' ? e.members.map((u) => 'user:' + u) : [])]);
+        const keep = before.filter((x) => after.has(x.target_type + ':' + x.target_id)).map((x) => ({ ...x, detail: x.target_type === 'group' && e.busyGroups.includes(x.target_id) ? 'busy' : x.detail }));
+        if (keep.length && e.detail !== 'busy') notices.push({ type: 'change', row, e, shares: keep });
+      }
     } catch (err) {
       const r = results.length && results[results.length - 1].id === (o.event && o.event.id) ? results.pop() : null;
       results.push({ id: (o.event && o.event.id) || o.id, status: 'error', error: err.message || 'エラー', code: err.status || 400 });
@@ -381,7 +394,14 @@ export async function applyOps(env, me, ops) {
     }
   }
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
-  return { results, now };
+  return { results, now, notices };
+}
+
+const liveShares = (list) => (list || []).filter((x) => (x.target_type === 'group' || x.target_type === 'user') && x.detail !== 'busy');
+// 日時・場所・タイトルのどれかが変わったか
+function changedWhen(row, e) {
+  return row.start_date !== e.date || row.end_date !== e.endDate || (row.start_time || null) !== (e.start || null) || (row.end_time || null) !== (e.end || null)
+    || !!row.all_day !== !!e.allDay || (row.location || null) !== (e.loc || null) || row.title !== e.title;
 }
 
 // 退出・削除時：そのグループへの自分の予定の共有を外す

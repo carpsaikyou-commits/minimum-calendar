@@ -388,6 +388,7 @@ function NotifySheet(props) {
   };
   const test = async () => { try { const r = await post('/api/push/test'); toast(r.sent ? 'テスト通知を送りました' : '送信先が見つかりません。いったんオフにしてからオンにしてください', { error: !r.sent }); } catch (e) { errToast(e); } };
   const dn = p.defaultNotify || [];
+  const nt = p.notifyTypes || {};
   return (
     <Sheet {...props} title="通知">
       {!st.ok ? (
@@ -401,9 +402,29 @@ function NotifySheet(props) {
       <div class="set-h" style="margin-top:20px">新しい予定の通知（初期設定）</div>
       <div class="chips">{NOTIFY_TIMED.map((o) => <button class={'chip' + (dn.includes(o.v) ? ' on' : '')} onClick={() => updateSettings({ prefs: { defaultNotify: dn.includes(o.v) ? dn.filter((x) => x !== o.v) : [...dn, o.v] } })}>{o.l}</button>)}</div>
       <p class="hint">予定ごとに変えることもできます。シフトの通知は、シフトのテンプレートで設定できます。</p>
+      {S.me && (
+        <>
+          <div class="set-h" style="margin-top:20px">共有のお知らせ</div>
+          <div class="set-group">
+            {NOTIFY_TYPES.map((t) => (
+              <label class="set-row"><span class="grow"><div class="t">{t.l}</div><div class="s">{t.s}</div></span>
+                <Switch checked={nt[t.k] !== false} label={t.l} onChange={(v) => updateSettings({ prefs: { notifyTypes: { ...nt, [t.k]: v } } })} /></label>
+            ))}
+          </div>
+          <p class="hint">通知をオンにした端末に届きます。ほかの人が共有した予定について、どの知らせを受け取るかを選べます。</p>
+        </>
+      )}
     </Sheet>
   );
 }
+
+const NOTIFY_TYPES = [
+  { k: 'change', l: '共有した予定の変更', s: '日時・場所・タイトルが変わったとき' },
+  { k: 'cancel', l: '共有した予定の中止', s: '予定が削除されたとき' },
+  { k: 'comment', l: 'コメント', s: '自分の予定や、コメントした予定に書き込みがあったとき' },
+  { k: 'rsvp', l: '出欠の回答', s: '自分の予定に出欠の回答があったとき' },
+  { k: 'poll', l: '日程調整', s: '日程調整が届いたとき・日程が決まったとき' },
+];
 
 // ---------- ほかのカレンダーと連携 ----------
 function download(name, text, type) {

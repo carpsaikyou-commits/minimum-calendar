@@ -815,3 +815,30 @@ div.wx-row, button.wx-row.muted { border: 1px dashed var(--line2); border-radius
 .er-diff td { padding: 3px 4px; word-break: break-all; vertical-align: top; }
 .er-diff s { color: var(--muted); }
 @media (max-width: 420px) { .er-body { margin-left: 0; } }
+
+/* ---------- 検索 ---------- */
+.search-box { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; min-height: 48px; border-radius: 16px; background: var(--bg2); margin-bottom: 10px; color: var(--muted); }
+.search-box input { border: 0; background: transparent; font: inherit; font-size: 1rem; color: var(--ink); min-width: 0; height: 46px; outline: none; }
+.search-box input::-webkit-search-cancel-button { display: none; }
+.search-res { display: flex; flex-direction: column; }
+.search-item { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 4px; border-bottom: 1px solid var(--line); text-align: left; width: 100%; }
+.search-item:active { background: var(--bg2); }
+.search-item .bar { width: 4px; height: 40px; align-self: center; border-radius: 4px; flex: none; }
+.search-item .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.search-item .ttl { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-item .sub { font-size: .8rem; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-item .sub.memo { color: var(--muted); }
+.search-item.past { opacity: .72; }
+.search-item mark, .search-box mark { background: #FFF0B8; color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* ---------- 予定の詳細：URL・持ち物・出欠・コメント ---------- */
+.ev-url { color: var(--in); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; display: inline-block; min-height: 44px; line-height: 44px; }
+.ck-row { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: .92rem; cursor: pointer; }
+.ck-row input, .ck-edit input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: #36363B; }
+.ck-row.done span { color: var(--muted); text-decoration: line-through; }
+.ck-edit { margin-bottom: 6px; }
+.social { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--line); }
+.cm { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cm .grow { flex: 1; min-width: 0; }
+.cm-h { display: flex; align-items: baseline; gap: 8px; font-size: .8rem; }
+.cm-t { font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }

@@ -5,6 +5,7 @@ import { fail, str, parseJ, randomHex, sha256hex, encrypt, decrypt, uuid, timing
 import { isDate, isTime, WD, dow, parts } from '../shared/dates.js';
 import { loadCircle, applyOps } from './events.js';
 import { sendToUser } from './push.js';
+import { wants } from './social.js';
 
 const MAX_OPTIONS = 30;
 const MAX_VOTERS = 60;
@@ -170,7 +171,7 @@ async function notifyTargets(env, me, circle, targets, data) {
   const ids = new Set(targets.members);
   for (const g of targets.groups) for (const u of circle.groupMembers.get(g) || []) ids.add(u);
   ids.delete(me);
-  for (const u of [...ids].slice(0, 60)) { try { await sendToUser(env, u, data); } catch {} }
+  for (const u of await wants(env, [...ids].slice(0, 60), 'poll')) { try { await sendToUser(env, u, data); } catch {} }
 }
 
 export async function getPoll(env, me, id, origin) {
