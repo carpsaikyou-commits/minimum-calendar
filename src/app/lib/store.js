@@ -182,7 +182,9 @@ export function runUndo() {
 // ---------- 設定 ----------
 let settingsDirty = false;
 let settingsTimer = null;
-let settingsSeq = 0; // 端末で設定を変えた回数（受信の途中で変えた設定を、古い受信結果で戻さないため）
+// 受信の途中で変えた設定・送った設定を、古い受信結果で戻さないための数
+let settingsSeq = 0; // 端末で設定を変えた回数
+let settingsAcks = 0; // サーバーが設定を受け取った回数
 export function updateSettings(patch) {
   // prefs は一部だけを変える（ほかの表示設定を消さない）
   const prevPrefs = S.settings.prefs || {};
@@ -200,6 +202,7 @@ async function pushSettings() {
   if (!S.me || !settingsDirty) return;
   try {
     await put('/api/settings', { settings: S.settings });
+    settingsAcks++;
     settingsDirty = false;
     persist();
   } catch (e) {
@@ -303,11 +306,11 @@ export function pull(full = false) {
     emit();
     try {
       const q = full || !S.since ? '' : `?since=${S.since}&epoch=${S.epoch}`;
-      const seq0 = settingsSeq;
+      const seq0 = settingsSeq, ack0 = settingsAcks;
       const d = await get('/api/sync' + q, { timeout: 45000 });
       S.me = d.me;
-      // 受信の途中で端末の設定を変えていたら、その受信結果の設定は古いので使わない
-      if (!settingsDirty && settingsSeq === seq0) S.settings = normalizeSettings(d.settings);
+      // 受信の途中で設定を変えた・送った場合は、その受信結果の設定は古いかもしれないので使わない（次の受信で合わせる）
+      if (!settingsDirty && settingsSeq === seq0 && settingsAcks === ack0) S.settings = normalizeSettings(d.settings);
       S.groups = d.groups || [];
       S.invites = d.invites || [];
       S.dayMarks = d.dayMarks || {};

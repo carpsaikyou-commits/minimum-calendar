@@ -23,10 +23,12 @@ try {
   await ctx.addCookies([{ name: k, value: v, url: base }]);
   await ctx.addInitScript(() => { localStorage.setItem('mc2_onboarded', '1'); localStorage.setItem('mc2_first_saved', '1'); });
   const page = await ctx.newPage();
-  console.log('■ 予定を保存したあとも表示設定が残る');
+  // 通信が遅い環境を再現：受信（/api/sync）の結果を 1.5 秒遅れて画面に届ける
+  await page.route('**/api/sync*', async (route) => { const res = await route.fetch(); const body = await res.text(); await new Promise((ok) => setTimeout(ok, 1500)); await route.fulfill({ response: res, body }); });
+  console.log('■ 予定を保存したあとも表示設定が残る（受信が遅い場合）');
   await page.goto(base + '/');
   await page.waitForSelector('.fab');
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(3500);
   await page.click('nav >> text=カレンダー');
   await page.click('.fab');
   await page.waitForTimeout(500);
