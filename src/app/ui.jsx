@@ -177,6 +177,20 @@ export function confirmDialog({ title, message, ok = 'OK', cancel = 'キャン�
   });
 }
 
+// 2つ以上の選択肢から選ぶ（やめたときは null）
+export function chooseDialog({ title, message, options, cancel = 'やめる' }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; closeSheet(); resolve(v); };
+    openSheet((p) => (
+      <Sheet {...p} title={title} onClose={() => finish(null)}
+        footer={<div class="choose-btns">{options.map((o) => <button class={'btn block ' + (o.primary ? 'primary' : o.danger ? 'danger' : '')} onClick={() => finish(o.v)}>{o.l}</button>)}<button class="btn block line" onClick={() => finish(null)}>{cancel}</button></div>}>
+        {message && <p style="margin:0 2px 8px;color:var(--ink2);white-space:pre-line">{message}</p>}
+      </Sheet>
+    ));
+  });
+}
+
 // ---------- トースト ----------
 export function ToastHost() {
   const t = S.toast;

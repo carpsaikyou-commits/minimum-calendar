@@ -163,7 +163,7 @@ try {
 
   // ---------- 5. 来月にコピー ----------
   console.log('■ 来月にコピー');
-  await page.click('.shift-tools .chip:has-text("来月にコピー")');
+  await page.click('.shift-tools .chip:has-text("シフトをコピー")');
   await wait(400);
   ok((await top().textContent()).includes('3日分をコピー'), '1月の3日分（休みも含む）をコピーできる');
   await shot('p3-03-copy');

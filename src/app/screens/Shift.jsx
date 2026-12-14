@@ -2,11 +2,11 @@
 import { useMemo, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, setUi, updateSettings, saveEvents, newId, groupById, toast } from '../lib/store.js';
-import { Sheet, openSheet, closeSheet, Seg, Switch, confirmDialog, HScroll, TimeField } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Switch, confirmDialog, TimeField } from '../ui.jsx';
 import { colorVars, COLOR_KEYS, pal, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, SHIFT_SET_ABCH, DEFAULT_TEMPLATES, normCode, brkLabel } from '../lib/defaults.js';
 import { monthWeeks, myShiftsMap, myShiftOn, shiftMinutes, dayTone, hm, shortDay, isMine, minutesLabel } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, WD } from '../../shared/dates.js';
-import { applyTemplate, removeShifts, shiftEvent, tplTime, workplaces, isFixed, fixedPeriods, confirmFixed, orderedTemplates } from './shiftOps.js';
+import { applyTemplate, removeShifts, shiftEvent, tplTime, workplaces, isFixed, fixedPeriods, confirmFixed, orderedTemplates, askOverwrite } from './shiftOps.js';
 import { PayLine, openPay, openCopyNext, openFixed } from './ShiftTools.jsx';
 import { payConf } from '../lib/pay.js';
 import { openReader } from './ShiftReader.jsx';
@@ -44,6 +44,7 @@ export function ShiftScreen() {
     updateSettings({ templates: list });
   };
   const byUse = !!(S.settings.prefs && S.settings.prefs.tplByUse);
+  const toggleFav = (id) => updateSettings({ templates: tpls.map((t) => (t.id === id ? { ...t, fav: !t.fav } : t)) });
 
   const stats = useMemo(() => {
     let work = 0, off = 0, min = 0;
@@ -67,7 +68,10 @@ export function ShiftScreen() {
     if (mode === 'many') {
       if (!picked.length) { toast('先に日付を選んでください'); return; }
       if (!(await confirmFixed(picked))) return;
-      applyTemplate(t, picked);
+      // すでに別のシフトがある日は、勝手に置き換えない（置き換えるか、空いている日だけにするかを選ぶ）
+      const ds = await askOverwrite(t, picked);
+      if (!ds) return;
+      if (ds.length) applyTemplate(t, ds);
       setPicked([]);
     } else {
       if (!(await confirmFixed([sel]))) return;
@@ -123,14 +127,26 @@ export function ShiftScreen() {
             const [, mm, dd] = parts(d);
             const ev = shifts.get(d);
             const out = mm !== m;
-            const cls = `sday ${dayTone(d)}${out ? ' out' : ''}${!out && isFixed(d) ? ' fx' : ''}${d === today ? ' today' : ''}${mode === 'one' && d === sel ? ' sel' : ''}${mode === 'many' && picked.includes(d) ? ' multi' : ''}`;
+            const fx = !out && isFixed(d);
+            const off = !!(ev && ev.meta && ev.meta.isOff);
+            const cls = `sday ${dayTone(d)}${out ? ' out' : ''}${fx ? ' fx' : ''}${d === today ? ' today' : ''}${mode === 'one' && d === sel ? ' sel' : ''}${mode === 'many' && picked.includes(d) ? ' multi' : ''}`;
+            // 状態：未入力（点線の枠）・休み・未確定・確定済み（鍵の印）を、色だけでなく形と読み上げでも区別する
+            const st = !ev ? '未入力' : `${ev.title}${off ? '（休み）' : ''}・${fx ? '確定済み' : '未確定'}`;
             return (
-              <button class={cls} onClick={() => tapDay(d)} aria-label={`${shortDay(d)} ${ev ? ev.title : 'シフトなし'}`} disabled={out}>
+              <button class={cls} onClick={() => tapDay(d)} aria-label={`${shortDay(d)}${d === today ? '（今日）' : ''} ${st}`} aria-pressed={mode === 'many' ? picked.includes(d) : d === sel} disabled={out}>
                 <span class="n">{dd}</span>
-                {ev && <span class={'sc' + (ev.meta && ev.meta.isOff ? ' off' : '') + (((ev.meta && ev.meta.short) || '').length >= 3 ? ' l3' : '')} style={colorVars(ev.meta && ev.meta.color || 'blue')}>{(ev.meta && ev.meta.short) || ev.title.slice(0, 1)}</span>}
+                {ev ? <span class={'sc' + (off ? ' off' : '') + (((ev.meta && ev.meta.short) || '').length >= 3 ? ' l3' : '')} style={colorVars(ev.meta && ev.meta.color || 'blue')}>{(ev.meta && ev.meta.short) || ev.title.slice(0, 1)}</span>
+                  : !out && <span class="sc-none" aria-hidden="true" />}
+                {fx && <span class="fx-i" aria-hidden="true"><Icon name="lock" size={10} /></span>}
               </button>
             );
           })}
+        </div>
+        <div class="sday-legend" aria-hidden="true">
+          <span><i class="lg-none" />未入力</span>
+          <span><i class="lg-off">休</i>休み</span>
+          <span><i class="lg-fx"><Icon name="lock" size={10} /></i>確定済み</span>
+          <span class="muted">鍵がない日は未確定</span>
         </div>
         <div class="stats" style="margin-top:14px">
           <div class="stat"><div class="l">出勤</div><div class="v">{stats.work}<small>日</small></div></div>
@@ -141,7 +157,7 @@ export function ShiftScreen() {
         <PayLine monthKey={cur.slice(0, 7)} />
         <div class="shift-tools">
           {unfilled.length > 0 && <button class="chip" onClick={() => { setMode('many'); setPicked(unfilled); }}><Icon name="alert" size={13} />未入力の日 {unfilled.length}日</button>}
-          <button class="chip" onClick={() => openCopyNext(cur)}><Icon name="copy" size={13} />来月にコピー</button>
+          <button class="chip" onClick={() => openCopyNext(cur)}><Icon name="copy" size={13} />シフトをコピー</button>
           <button class="chip" onClick={() => openFixed(cur)}><Icon name="lock" size={13} />{monthFixed ? '確定した期間' : '確定にする'}</button>
           {!payConf().on && <button class="chip" onClick={() => openPay(cur.slice(0, 7))}><Icon name="tag" size={13} />給料見込み</button>}
         </div>
@@ -154,29 +170,32 @@ export function ShiftScreen() {
             : <button class="btn xs line" onClick={() => openSheet(TemplateEditor, {})}><Icon name="plus" size={13} />追加</button>}
         </div>
         {wps.length > 1 && (
-          <HScroll class="chips wp-pick" role="group" aria-label="勤務先">
-            <button class={'chip' + (!wp ? ' on' : '')} onClick={() => setWp('')}>すべて</button>
-            {wps.map((w) => <button class={'chip' + (wp === w ? ' on' : '')} onClick={() => setWp(w)}><Icon name="briefcase" size={13} />{w}</button>)}
-          </HScroll>
+          <div class="chips wp-pick" role="group" aria-label="勤務先">
+            <button class={'chip' + (!wp ? ' on' : '')} onClick={() => setWp('')} aria-pressed={!wp}>すべて</button>
+            {wps.map((w) => <button class={'chip' + (wp === w ? ' on' : '')} onClick={() => setWp(w)} aria-pressed={wp === w}><Icon name="briefcase" size={13} />{w}</button>)}
+          </div>
         )}
-        <HScroll class="chips">
+        {/* よく使うシフトは横スクロールせずに選べるよう、折り返して並べる（お気に入りが先頭） */}
+        <div class="tgrid" role="group" aria-label="シフトを選んで登録">
           {ptpls.map((t) => (
-            <button class={'tchip' + (t.isOff ? ' off' : '')} style={colorVars(t.color)} onClick={() => useTpl(t)} aria-label={`${t.short || ''} ${t.name} ${tplTime(t)}`}>
+            <button class={'tchip' + (t.isOff ? ' off' : '') + (t.fav ? ' fav' : '')} style={colorVars(t.color)} onClick={() => useTpl(t)} aria-label={`${t.fav ? 'お気に入り ' : ''}${t.short || ''} ${t.name} ${tplTime(t)}`}>
               <span class="s">{t.short || t.name.slice(0, 1)}</span>
-              <span>{t.name}<br /><small>{tplTime(t)}</small></span>
+              <span class="tt">{t.name}<small>{tplTime(t)}</small></span>
+              {t.fav && <Icon name="star" size={10} class="fav-i" />}
             </button>
           ))}
-          <button class="tchip" onClick={erase}><span class="s" style="background:var(--panel);color:var(--ink2)"><Icon name="eraser" size={15} /></span>消す</button>
-        </HScroll>
+          <button class="tchip" onClick={erase}><span class="s" style="background:var(--panel);color:var(--ink2)"><Icon name="eraser" size={15} /></span><span class="tt">消す</span></button>
+        </div>
       </div>
 
       <div class="sec"><h2>テンプレート</h2>
-        {tpls.length > 1 && <button class={'btn xs' + (reorder ? ' primary' : ' line')} onClick={() => setReorder(!reorder)}>{reorder ? '完了' : '並び替え'}</button>}
+        {tpls.length > 1 && <button class={'btn xs' + (reorder ? ' primary' : ' line')} onClick={() => setReorder(!reorder)}>{reorder ? '完了' : '並び替え・★'}</button>}
         {!reorder && <button class="btn xs line" onClick={() => openSheet(TemplateEditor, {})}><Icon name="plus" size={13} />追加</button>}
       </div>
       {reorder && (
         <div class="card" style="padding:2px 14px;margin-bottom:10px">
-          <label class="rowi" style="border:0"><span class="grow"><div class="ttl">よく使うものを先頭に表示</div><div class="sub">登録するときのボタンを、最近よく使った順に並べます</div></span><Switch checked={byUse} onChange={(v) => updateSettings({ prefs: { tplByUse: v } })} /></label>
+          <p class="hint" style="margin:10px 0 4px">★をつけたシフトは、シフトを入れるボタンの先頭に並びます。</p>
+          <label class="rowi" style="border:0"><span class="grow"><div class="ttl">よく使うものを先頭に表示</div><div class="sub">★（お気に入り）の次に、最近よく使った順に並べます</div></span><Switch checked={byUse} onChange={(v) => updateSettings({ prefs: { tplByUse: v } })} /></label>
         </div>
       )}
       <div class="card" style="padding:4px 14px">
@@ -195,6 +214,7 @@ export function ShiftScreen() {
                       <div class="rowi tpl-row">
                         <span class={'sw' + (t.isOff ? ' off' : '')} style={colorVars(t.color)}>{t.short || t.name.slice(0, 1)}</span>
                         <span class="grow"><div class="ttl">{t.name}</div><div class="sub">{tplTime(t)}</div></span>
+                        <button class={'icon-btn fav-btn' + (t.fav ? ' on' : '')} onClick={() => toggleFav(t.id)} aria-pressed={!!t.fav} aria-label={`${t.name}をお気に入りにする`}><Icon name="star" size={18} /></button>
                         <button class="icon-btn" onClick={() => moveTpl(t.id, -1)} disabled={gi === 0} aria-label={`${t.name}を上へ`}><Icon name="up" size={18} /></button>
                         <button class="icon-btn" onClick={() => moveTpl(t.id, 1)} disabled={gi === tpls.length - 1} aria-label={`${t.name}を下へ`}><Icon name="down" size={18} /></button>
                       </div>
@@ -204,7 +224,7 @@ export function ShiftScreen() {
                     <button class="rowi tpl-row" onClick={() => openSheet(TemplateEditor, { tpl: t })}>
                       <span class={'sw' + (t.isOff ? ' off' : '')} style={colorVars(t.color)}>{t.short || t.name.slice(0, 1)}</span>
                       <span class="grow">
-                        <div class="ttl">{t.name}</div>
+                        <div class="ttl">{t.name}{t.fav && <span class="fav-mark" aria-label="お気に入り"><Icon name="star" size={12} /></span>}</div>
                         <div class="sub">{tplTime(t)}{!t.allDay && t.brk ? `・休憩${brkLabel(t.brk)}` : ''}{w === null && t.loc ? `・${t.loc}` : ''}{t.noShare ? '・自分だけ' : gs.length ? `・${gs.map((g) => g.name).join('・')}に共有` : ''}</div>
                       </span>
                       <Icon name="right" size={18} class="muted" />
@@ -366,6 +386,7 @@ export function TemplateEditor(props) {
       {wps.filter((w) => w !== (t.loc || '').trim()).length > 0 && (
         <div class="chips" style="margin:-4px 0 12px">{wps.filter((w) => w !== (t.loc || '').trim()).map((w) => <button class="chip" onClick={() => set({ loc: w })}>{w}</button>)}</div>
       )}
+      <label class="rowi fav-row"><span class={'fav-ic' + (t.fav ? ' on' : '')}><Icon name="star" size={18} /></span><span class="grow"><div class="ttl">お気に入り</div><div class="sub">シフトを入れるボタンの先頭に表示します</div></span><Switch checked={!!t.fav} onChange={(v) => set({ fav: v })} label="お気に入り" /></label>
       <div class="field"><span class="lb"><Icon name="bell" size={15} />通知</span>
         <div class="chips">{nopts.map((o) => <button class={'chip' + (t.notify.includes(o.v) ? ' on' : '')} onClick={() => set({ notify: t.notify.includes(o.v) ? t.notify.filter((x) => x !== o.v) : [...t.notify, o.v] })}>{o.l}</button>)}</div>
       </div>

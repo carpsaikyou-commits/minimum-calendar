@@ -2,7 +2,7 @@
 import { S, saveEvents, deleteEvents, newId, groupById } from '../lib/store.js';
 import { myShiftOn } from '../lib/cal.js';
 import { addDays } from '../../shared/dates.js';
-import { CHARA_OK, confirmDialog } from '../ui.jsx';
+import { CHARA_OK, confirmDialog, chooseDialog } from '../ui.jsx';
 import { shortDay, hm } from '../lib/cal.js';
 
 // テンプレートの時間の表示（例：9:00〜18:20）
@@ -62,11 +62,30 @@ export function tplUsage(today) {
   }
   return n;
 }
-// 並び順：設定で「よく使う順」がオンなら回数の多い順（同じ回数は登録順）
+// 並び順：お気に入り（★）を先頭に。設定で「よく使う順」がオンなら、その中で回数の多い順（同じ回数は登録順）
 export function orderedTemplates(list, today) {
-  if (!(S.settings.prefs && S.settings.prefs.tplByUse)) return list;
-  const u = tplUsage(today);
-  return list.map((t, i) => ({ t, i, n: u.get(t.id) || 0 })).sort((a, b) => b.n - a.n || a.i - b.i).map((x) => x.t);
+  const byUse = !!(S.settings.prefs && S.settings.prefs.tplByUse);
+  const u = byUse ? tplUsage(today) : new Map();
+  return list.map((t, i) => ({ t, i, f: t.fav ? 1 : 0, n: u.get(t.id) || 0 })).sort((a, b) => b.f - a.f || b.n - a.n || a.i - b.i).map((x) => x.t);
+}
+// すでにシフトがある日に、別のシフトをまとめて入れるとき：置き換えるか・空いている日だけにするかを聞く
+// 戻り値：登録する日（やめたときは null）
+export async function askOverwrite(t, dates) {
+  const taken = dates.filter((d) => { const e = myShiftOn(d); return e && !(e.meta && e.meta.tpl === t.id); });
+  if (!taken.length) return dates;
+  const empty = dates.filter((d) => !myShiftOn(d));
+  const list = taken.slice(0, 5).map((d) => `${shortDay(d)}（いまは${myShiftOn(d).title}）`).join('\n') + (taken.length > 5 ? `\nほか${taken.length - 5}日` : '');
+  const v = await chooseDialog({
+    title: 'すでにシフトがある日があります',
+    message: `選んだ${dates.length}日のうち${taken.length}日には、別のシフトが入っています。\n${list}`,
+    options: [
+      ...(empty.length ? [{ v: 'empty', l: `空いている${empty.length}日だけ登録`, primary: true }] : []),
+      { v: 'all', l: `${taken.length}日も「${t.name}」に置き換える`, primary: !empty.length },
+    ],
+  });
+  if (v === 'empty') return empty;
+  if (v === 'all') return dates;
+  return null;
 }
 
 export function applyTemplate(t, dates, opt = {}) {

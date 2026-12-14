@@ -1046,3 +1046,66 @@ div.wx-strip.wx-row, button.wx-strip.wx-row { margin: 0 0 8px; min-height: 40px;
 .tabbar button { font-size: calc(11px * var(--fz, 1)); }
 .orow .oi { font-size: calc(9px * var(--fz, 1)); }
 .month-wrap.compact .orow .oi { font-size: calc(8px * var(--fz, 1)); }
+
+/* ===== 総合アップデート③：シフト入力 ===== */
+/* シフトを入れるボタンは横スクロールさせず、折り返して並べる */
+.tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.tgrid .tchip { width: 100%; min-width: 0; min-height: 46px; padding: 4px 8px 4px 5px; border-radius: 14px; justify-content: flex-start; text-align: left; position: relative; }
+.tgrid .tchip .tt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.tgrid .tchip .tt, .quick .tchip .tt { overflow: hidden; }
+.tgrid .tchip .tt, .tgrid .tchip .tt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette .tgrid { max-height: calc(3 * 46px + 2 * 6px + 2px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.palette .wp-pick { flex-wrap: wrap; }
+.quick.wrap { flex-wrap: wrap; overflow: visible; margin: 0 0 10px; padding: 2px 0; }
+.quick.wrap .lb { width: 100%; }
+.quick.wrap .tchip { min-height: 44px; max-width: 100%; }
+.app.wide .quick.wrap .lb { width: auto; }
+.fav-i { position: absolute; top: 3px; right: 4px; color: #B58A14; fill: #E8B931; stroke: #B58A14; }
+.fav-mark { display: inline-flex; margin-left: 4px; vertical-align: -1px; color: #B58A14; }
+.fav-mark svg, .fav-btn.on svg, .fav-ic.on svg { fill: #E8B931; stroke: #B58A14; }
+.fav-btn { color: var(--muted); }
+.fav-row { border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; margin: 0 0 12px; }
+.fav-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--bg2); color: var(--muted); flex: none; }
+/* 日ごとの状態：未入力（点線の枠）・確定済み（鍵の印） */
+.sday .sc-none { display: block; width: 24px; height: 22px; border-radius: 8px; border: 1.5px dashed #B9B9C2; }
+.sday.fx .n::after { content: none; }
+.sday .fx-i { position: absolute; top: 3px; right: 4px; color: var(--ink2); line-height: 0; }
+.sday-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 10px 2px 0; font-size: .74rem; color: var(--ink2); }
+.sday-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sday-legend i { font-style: normal; display: inline-grid; place-items: center; min-width: 18px; height: 16px; border-radius: 5px; font-size: .66rem; font-weight: 700; }
+.sday-legend .lg-none { border: 1.5px dashed #B9B9C2; }
+.sday-legend .lg-off { background: var(--bg2); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line2); }
+.sday-legend .lg-fx { color: var(--ink2); }
+.choose-btns { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+
+/* ===== 自分の予定を太く・濃く（読みやすく） ===== */
+/* 月表示：自分の予定は太字・濃い文字色。相手の予定（頭文字つき）は今までどおり */
+.bar.mine { font-weight: 700; color: #232328; letter-spacing: -.02em; }
+.bar.mine .tm { font-weight: 600; opacity: 1; }
+.bar.mine.busy { color: var(--ink2); }
+/* 週・3日・日の表示：自分の予定は時刻も太く */
+.wv-ev.mine .wt-t { font-weight: 600; }
+
+/* ===== 文字を大きくしても崩れないように（特大・小さい画面） ===== */
+/* 長い予定名で列が広がり、画面が横にはみ出さないように */
+.ag-day { grid-template-columns: 52px minmax(0, 1fr); }
+.evlist, .evlist > .ev { min-width: 0; }
+.wv-allday { grid-template-columns: 44px minmax(0, 1fr); }
+.shift-grid, .mini-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.stats, .po-ans { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* 下のメニュー：文字が大きいとき・小さい画面では、長い「カレンダー」に幅を多めに配る */
+html.large .tabbar button, html.xl .tabbar button { flex: 1 1 auto; }
+@media (max-width: 374px) {
+  .tabbar button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
+}
+/* 長いボタンの文字は折り返す（切らない） */
+.sheet .btn.block { white-space: normal; height: auto; min-height: 46px; line-height: 1.3; padding-top: 8px; padding-bottom: 8px; text-align: center; border-radius: 23px; }
+/* スマホではボタン欄を2段まで（3段目が少し見えるので、続きがあるとわかる）。お気に入りが先頭に並ぶ */
+@media (max-width: 699px) {
+  .palette .tgrid { max-height: calc(2 * 46px + 6px + 18px); }
+}
+/* カレンダーの日のパネル（スマホ）：記号と名前だけの小さめのボタンで折り返す（時刻は読み上げで伝える） */
+.app:not(.wide) .quick.wrap { gap: 6px; }
+.app:not(.wide) .quick.wrap .tchip { min-height: 40px; padding: 0 10px 0 5px; }
+.app:not(.wide) .quick.wrap .tchip small { display: none; }
+.app:not(.wide) .quick.wrap .tchip::after { inset: -2px -2px; }

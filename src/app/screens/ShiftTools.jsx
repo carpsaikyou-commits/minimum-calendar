@@ -102,7 +102,7 @@ function PaySheet(props) {
   );
 }
 
-// ---------- 来月へのコピー ----------
+// ---------- シフトのコピー（先月 → この月／この月 → 来月） ----------
 export function openCopyNext(monthFirst) { openSheet(CopyNextSheet, { monthFirst }); }
 
 // 第何週の何曜日か（1日から数える）
@@ -136,9 +136,15 @@ function plan(src, mode) {
 
 function CopyNextSheet(props) {
   const [mode, setMode] = useState('week');
-  const { out, skip, next } = plan(props.monthFirst, mode);
+  const [cy, cm] = parts(props.monthFirst);
+  const [py, pm0] = addMonths(cy, cm - 1, -1);
+  const prevFirst = ymd(py, pm0, 1);
+  // この月にまだシフトがなく、先月にあるときは「先月 → この月」から始める
+  const [dir, setDir] = useState(() => (plan(props.monthFirst, 'week').out.length || !plan(prevFirst, 'week').out.length ? 'next' : 'prev'));
+  const src = dir === 'prev' ? prevFirst : props.monthFirst;
+  const { out, skip, next } = plan(src, mode);
   const [, nm] = parts(next);
-  const [, m] = parts(props.monthFirst);
+  const [, m] = parts(src);
   const run = () => {
     if (!out.length) return;
     const evs = out.map(({ date, ev }) => {
@@ -152,9 +158,10 @@ function CopyNextSheet(props) {
   return (
     <Sheet {...props} title={`${nm}月にコピー`}
       footer={<button class="btn primary" onClick={run} disabled={!out.length}><Icon name="copy" size={18} />{out.length ? `${out.length}日分をコピー` : 'コピーできる日がありません'}</button>}>
-      <p class="hint" style="margin:0 2px 12px">{m}月のシフトを、{nm}月に写します。{nm}月にすでにシフトがある日はそのままにします。</p>
+      <Seg block value={dir} onChange={setDir} options={[{ v: 'prev', l: `先月 → ${cm}月` }, { v: 'next', l: `${cm}月 → 来月` }]} />
+      <p class="hint" style="margin:8px 2px 12px">{m}月のシフトを、{nm}月に写します。{nm}月にすでにシフトがある日はそのままにします（上書きしません）。</p>
       <Seg block value={mode} onChange={setMode} options={[{ v: 'week', l: '曜日どおり' }, { v: 'date', l: '日付どおり' }]} />
-      <p class="hint" style="margin:8px 2px 0">{mode === 'week' ? '例：第1月曜のシフトを、来月の第1月曜へ。毎週の曜日が決まっている人向け' : '例：5日のシフトを、来月の5日へ'}</p>
+      <p class="hint" style="margin:8px 2px 0">{mode === 'week' ? `例：第1月曜のシフトを、${nm}月の第1月曜へ。毎週の曜日が決まっている人向け` : `例：5日のシフトを、${nm}月の5日へ`}</p>
       <div class="copy-prev">
         {out.slice(0, 40).map(({ date, ev }) => (
           <span class="cp"><span class="d">{parts(date)[2]}<small>{WD[dow(date)]}</small></span><span class={'sc' + (ev.meta && ev.meta.isOff ? ' off' : '')} style={colorVars(ev.meta && ev.meta.color || 'blue')}>{(ev.meta && ev.meta.short) || ev.title.slice(0, 1)}</span></span>

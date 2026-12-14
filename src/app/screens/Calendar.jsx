@@ -4,7 +4,7 @@ import { CellWx, WeekWx, WxStrip, WxAttr } from './Weather.jsx';
 import { Icon } from '../icons.jsx';
 import { S, setUi, toast, peopleMap, groupById, saveEvent, saveEvents, deleteEvents, newId, myId } from '../lib/store.js';
 import { post } from '../lib/api.js';
-import { Seg, Avatar, useLongPress, useMedia, openMenu, HScroll, kbd } from '../ui.jsx';
+import { Seg, Avatar, useLongPress, useMedia, openMenu, kbd } from '../ui.jsx';
 import { colorVars, pal, pastel, kindOf, annivType } from '../lib/defaults.js';
 import { occurrencesIn, byDate, layoutWeek, monthWeeks, inScope, isMine, myShiftsMap, timeRange, dayLabel, dayTone, evColor, ownerOf, hm, annivSuffix, compareOcc, evTitle, shortTitle } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, weekStartOf, WD, dow, diffDays, toMin, nowJST, pad } from '../../shared/dates.js';
@@ -444,7 +444,7 @@ function MonthBar({ b, style, wide, people, onPick }) {
   });
   const label = evTitle(ev);
   return (
-    <div class={'bar' + (ev.busy ? ' busy' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
+    <div class={'bar' + (ev.busy ? ' busy' : '') + (owner ? '' : ' mine') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
       style={`${style};--c:${c.c};--cp:${pastel(c.c)}`} {...lp} title={`${label} ${timeRange(ev, null, b.o.date)}`} role="button">
       {owner && <i class="od" style={`--oc:${pal(owner.color).ink}`} aria-label={`${owner.name}さんの予定`}>{(owner.name || '?').slice(0, 1)}</i>}
       {anniv && <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={10} stroke={2.4} class="ai" />}
@@ -563,7 +563,7 @@ function WeekEvent({ it, d, people }) {
   const lp = useLongPress(() => eventMenu(ev, it.o.date), () => openEvent(ev, it.o.date));
   const owner = !isMine(ev) ? people.get(ev.owner) : null;
   return (
-    <div class={'wv-ev' + (ev.busy ? ' busy' : '')} role="button" {...lp} {...kbd(() => openEvent(ev, it.o.date))} aria-label={`${owner ? owner.name + 'さん：' : ''}${evTitle(ev)} ${timeRange(ev, d, it.o.date)}`}
+    <div class={'wv-ev' + (ev.busy ? ' busy' : '') + (owner ? '' : ' mine')} role="button" {...lp} {...kbd(() => openEvent(ev, it.o.date))} aria-label={`${owner ? owner.name + 'さん：' : ''}${evTitle(ev)} ${timeRange(ev, d, it.o.date)}`}
       style={`top:${(it.s / 60) * HOUR + 1}px;height:${Math.max(20, ((it.e - it.s) / 60) * HOUR - 2)}px;left:calc(${(100 / n) * it.ci}% + 1px);width:calc(${100 / n}% - 2px);--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`}>
       <b>{owner ? `${owner.name}：` : ''}{evTitle(ev)}</b>
       {it.e - it.s >= 45 && <span class="num wt-t">{timeRange(ev, d, it.o.date)}</span>}
@@ -638,18 +638,19 @@ export function DayPanel({ date, free, onClose }) {
       </div>
       {date >= today && <MeetTimes date={date} />}
       {showQuick && (
-        <HScroll outer="quick-o" class="quick" role="group" aria-label="シフトをワンタップで登録">
+        <div class="quick wrap" role="group" aria-label="シフトをワンタップで登録">
           <span class="lb">シフト</span>
           {orderedTemplates(tpls, today).map((t) => {
             const on = shiftOn && shiftOn.meta && shiftOn.meta.tpl === t.id;
             return (
               <button class={'tchip' + (t.isOff ? ' off' : '') + (on ? ' on' : '')} style={colorVars(t.color)}
-                onClick={async () => { if (!(await confirmFixed([date]))) return; if (on) removeShift(date); else applyTemplate(t, [date]); }} aria-pressed={!!on}>
+                onClick={async () => { if (!(await confirmFixed([date]))) return; if (on) removeShift(date); else applyTemplate(t, [date]); }} aria-pressed={!!on} aria-label={`${t.fav ? 'お気に入り ' : ''}${t.short || ''} ${t.name} ${tplTime(t)}`}>
                 <span class="s">{t.short || t.name.slice(0, 1)}</span><span class="tt">{t.name}<small>{tplTime(t)}</small></span>
+                {t.fav && <Icon name="star" size={10} class="fav-i" />}
               </button>
             );
           })}
-        </HScroll>
+        </div>
       )}
       {fd && (
         <div class="card flat" style="margin-bottom:10px;padding:12px 14px">

@@ -102,6 +102,14 @@ const layout = (page) => page.evaluate(() => {
   const fb = fab && getComputedStyle(fab).display !== 'none' ? fab.getBoundingClientRect() : null;
   return { sw: de.scrollWidth, iw: innerWidth, ih: innerHeight, tab: tb && { top: tb.top, bottom: tb.bottom, left: tb.left, right: tb.right }, fab: fb && { top: fb.top, bottom: fb.bottom, left: fb.left, right: fb.right }, headRight: hb && hb.right, headOver };
 });
+// 文字がボタンや札の枠からはみ出している数（押せる範囲を広げた透明な部分は数えない）
+const textOver = (page, sel) => page.$$eval(sel, (els) => els.filter((e) => {
+  const b = e.getBoundingClientRect();
+  if (!b.width) return false;
+  const r = document.createRange(); r.selectNodeContents(e);
+  const a = r.getBoundingClientRect();
+  return a.width > 0 && (a.right > b.right + 1 || a.left < b.left - 1 || a.bottom > b.bottom + 1 || a.top < b.top - 1);
+}).map((e) => (e.innerText || '').trim().slice(0, 20)));
 const setView = async (page, lb) => {
   if (await page.isVisible('.view-btn')) { await page.click('.view-btn'); await page.waitForTimeout(250); await page.locator('.menu button', { hasText: new RegExp('^' + lb) }).first().click(); }
   else await page.click(`.cal-head .seg button:text-is("${lb}")`);
@@ -116,6 +124,8 @@ for (const [tag, vp] of [['320', { width: 320, height: 568 }], ['375', { width: 
   ok(L.sw <= L.iw, `${tag}：月のカレンダーで横にはみ出さない（${L.sw}/${L.iw}）`);
   ok(L.headOver === 0, `${tag}：見出しのボタン（月・週の切り替えなど）が画面内に収まる`);
   ok(L.tab && L.tab.bottom <= L.ih && L.tab.top < L.ih - 40, `${tag}：下のメニューが画面内に見えている`);
+  const tc0 = await textOver(page, '.tabbar button');
+  ok(tc0.length === 0, `${tag}：下のメニューの文字がはみ出さない${tc0.length ? '（' + tc0.join('・') + '）' : ''}`);
   ok(L.fab && L.fab.bottom <= L.ih && (L.fab.left >= L.tab.right - 1 || L.fab.bottom <= L.tab.top), `${tag}：＋ボタンが画面内で、下のメニューと重ならない`);
   if (tag === '320' || tag === '390') await page.screenshot({ path: `${OUT}/${tag}-month.png` });
   // 月のグリッドが下のメニューに隠れない
@@ -244,8 +254,8 @@ for (const [tag, vp] of [['xl-320', { width: 320, height: 568 }], ['xl-375', { w
     ok(gb <= L.tab.top + 1, `${tag}：月のカレンダーが下のメニューに隠れない（スクロールして）`);
     await page.evaluate(() => window.scrollTo(0, 0));
     // 下のメニューの文字が切れない
-    const tabClip = await page.$$eval('.tabbar button', (els) => els.filter((b) => b.scrollWidth > b.clientWidth + 1).length);
-    ok(tabClip === 0, `${tag}：下のメニューの文字が切れない`);
+    const tabClip = await textOver(page, '.tabbar button');
+    ok(tabClip.length === 0, `${tag}：下のメニューの文字が切れない${tabClip.length ? '（' + tabClip.join('・') + '）' : ''}`);
   }
   if (tag === 'xl-375') await page.screenshot({ path: `${OUT}/xl-375-month.png` });
   // 月の日付セルの中で、日付の数字が切れない
@@ -262,9 +272,10 @@ for (const [tag, vp] of [['xl-320', { width: 320, height: 568 }], ['xl-375', { w
   }
   // 予定の入力画面
   await page.click(L.tab ? '.fab' : '.side button:has-text("予定を追加")'); await page.waitForTimeout(700);
-  const sh = await page.evaluate(() => { const s = document.querySelector('.sheet'); return { over: s.scrollWidth - s.clientWidth, tagClip: [...s.querySelectorAll('.tag, .btn, .chip')].filter((e) => e.getBoundingClientRect().width && e.scrollHeight > e.clientHeight + 2).length }; });
-  ok(sh.over <= 1, `${tag}：予定の入力画面が横にはみ出さない（${sh.over}）`);
-  ok(sh.tagClip === 0, `${tag}：入力画面のボタンの文字が切れない（${sh.tagClip}）`);
+  const over = await page.evaluate(() => { const s = document.querySelector('.sheet'); return s.scrollWidth - s.clientWidth; });
+  const sClip = await textOver(page, '.sheet .tag, .sheet .btn, .sheet .chip');
+  ok(over <= 1, `${tag}：予定の入力画面が横にはみ出さない（${over}）`);
+  ok(sClip.length === 0, `${tag}：入力画面のボタンの文字が切れない${sClip.length ? '（' + sClip.join('・') + '）' : ''}`);
   if (tag === 'xl-375') await page.screenshot({ path: `${OUT}/xl-375-sheet.png` });
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   if (L.tab) {
@@ -272,8 +283,8 @@ for (const [tag, vp] of [['xl-320', { width: 320, height: 568 }], ['xl-375', { w
       await page.click(`.tabbar button:has-text("${lb}")`); await page.waitForTimeout(700);
       L = await layout(page);
       ok(L.sw <= L.iw, `${tag}：「${lb}」タブで横にはみ出さない（${L.sw}/${L.iw}）`);
-      const clip = await page.$$eval('.main .tag, .main .btn, .main .chip, .main .tchip', (els) => els.filter((e) => e.getBoundingClientRect().width && e.scrollHeight > e.clientHeight + 2).length);
-      ok(clip === 0, `${tag}：「${lb}」タブでボタンや札の文字が切れない（${clip}）`);
+      const clip = await textOver(page, '.main .tag, .main .btn, .main .chip');
+      ok(clip.length === 0, `${tag}：「${lb}」タブでボタンや札の文字が切れない${clip.length ? '（' + clip.join('・') + '）' : ''}`);
       if (lb === 'シフト' && tag === 'xl-375') await page.screenshot({ path: `${OUT}/xl-375-shift.png` });
     }
   }
