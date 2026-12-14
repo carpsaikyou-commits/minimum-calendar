@@ -59,7 +59,22 @@ const SCHEMA = {
   },
 };
 
-function instruction(year, month, nameHint) {
+// 記号の比較用（全角・半角、大文字・小文字の違いをなくす）
+export const normCode = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, '').toUpperCase();
+
+// 利用者が登録しているシフト記号（例：A=早番 9:00〜18:20）
+export function cleanCodes(list) {
+  const out = [];
+  for (const c of (Array.isArray(list) ? list : []).slice(0, 40)) {
+    const code = String(c?.code || '').trim().slice(0, 4);
+    if (!code) continue;
+    out.push({ code, name: String(c?.name || '').trim().slice(0, 20), start: normTime(c?.start), end: normTime(c?.end), off: !!c?.off });
+  }
+  return out;
+}
+
+function instruction(year, month, nameHint, codes = []) {
+  const codeLines = codes.map((c) => `${c.code}（${c.name || c.code}${c.off ? '・休み' : c.start && c.end ? `・${c.start}〜${c.end}` : ''}）`);
   return [
     'あなたは勤務シフト表を正確に書き写すアシスタントです。添付のシフト表（画像またはテキスト）を読み、指定のJSON形式で返してください。',
     '',
@@ -74,6 +89,7 @@ function instruction(year, month, nameHint) {
     '- 日付が行、名前が列の表でも同じ形式にしてください。テキストで1人分だけの場合は people を1人にしてください。',
     '- notes：気になった点を日本語で短く（なければ ""）。',
     nameHint ? `- 利用者本人の名前は「${nameHint}」の可能性があります。それでも全員分を返してください。` : '',
+    codeLines.length ? `- 利用者がよく使う記号：${codeLines.join('、')}。表にこれらの記号があれば、そのまま書き写してください（記号を時刻や別の言葉に置き換えないでください）。` : '',
     '- 表にない情報を作らないでください。セルの文字を書き換えたり、推測で埋めたりしないでください。',
   ].filter(Boolean).join('\n');
 }
@@ -126,7 +142,8 @@ export function cleanLabel(cell) {
 const WDJ = ['日', '月', '火', '水', '木', '金', '土'];
 
 // AIの出力（セルの文字）を、日付つきのシフトに組み立てる。曜日の食い違いなどは自信度を下げる
-export function normalize(raw, fallbackYear, fallbackMonth) {
+export function normalize(raw, fallbackYear, fallbackMonth, codes = []) {
+  const myCodes = new Map(codes.map((c) => [normCode(c.code), c]));
   let year = Number.isInteger(raw?.year) && raw.year > 2000 && raw.year < 2100 ? raw.year : fallbackYear;
   let month = Number.isInteger(raw?.month) && raw.month >= 1 && raw.month <= 12 ? raw.month : fallbackMonth;
   const peopleRaw = Array.isArray(raw?.people) ? raw.people.slice(0, 80) : [];
@@ -180,16 +197,19 @@ export function normalize(raw, fallbackYear, fallbackMonth) {
       const c = z2h(cell);
       const leg = byCode.find((l) => c === l.code) || byCode.find((l) => c.startsWith(l.code));
       const times = parseRange(c);
-      const start = times ? times.start : leg ? leg.start : null;
-      const end = times ? times.end : leg ? leg.end : null;
-      const kind = leg && leg.kind !== 'unknown' ? leg.kind : guessKind(c, times);
+      // 利用者が登録している記号（A・B・Cなど）と一致するセル
+      const mine = !times ? myCodes.get(normCode(cleanLabel(cell))) : null;
+      const start = times ? times.start : leg && leg.start ? leg.start : mine ? mine.start : null;
+      const end = times ? times.end : leg && leg.end ? leg.end : mine ? mine.end : null;
+      let kind = leg && leg.kind !== 'unknown' ? leg.kind : guessKind(c, times);
+      if (mine && (kind === 'unknown' || kind === 'work')) kind = mine.off ? 'off' : 'work';
       let conf = 0.92;
       if (unsure.has(days[i])) conf = 0.5;
       if (WDJ.includes(wds[i]) && WDJ[dow(date)] !== wds[i]) conf = Math.min(conf, 0.4);
       if (kind === 'unknown') conf = Math.min(conf, 0.5);
       if (seen.has(date)) conf = Math.min(conf, 0.5);
       seen.add(date);
-      shifts.push({ day: days[i], date, label: cleanLabel(cell), start, end, kind, confidence: conf });
+      shifts.push({ day: days[i], date, label: cleanLabel(cell), start, end, kind, confidence: conf, explicit: !!times, code: mine ? mine.code : null });
     }
     people.push({ name, shifts });
   }
@@ -275,10 +295,11 @@ export async function readShift(env, body) {
   let total = 0;
   for (const i of images) { total += i.data.length; if (!/^[A-Za-z0-9+/=]+$/.test(i.data)) fail(400, '画像の形式が正しくありません'); }
   if (total > 9_000_000) fail(413, '画像が大きすぎます');
-  const prompt = instruction(year, month, String(body.nameHint || '').slice(0, 40));
+  const codes = cleanCodes(body.codes);
+  const prompt = instruction(year, month, String(body.nameHint || '').slice(0, 40), codes);
   const raw = p.provider === 'claude' ? await readWithClaude(env, images, text, prompt) : await readWithWorkersAi(env, images, text, prompt, p.model);
   if (!raw) fail(422, 'シフト表を読み取れませんでした。明るい場所で、表全体がまっすぐ写るように撮影してください');
-  const result = normalize(raw, year, month);
+  const result = normalize(raw, year, month, codes);
   if (!result.people.length || !result.people.some((x) => x.shifts.length)) fail(422, 'シフトが見つかりませんでした。表の部分だけを切り取ってお試しください');
   return { ...result, provider: p.provider };
 }

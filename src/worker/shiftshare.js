@@ -26,7 +26,11 @@ export function shiftRuleAccess(ev, circle) {
   const rules = circle.shiftRules && circle.shiftRules.get(ev.owner_id);
   if (!rules || !rules.length || ev.kind !== 'shift' || ev.deleted_at) return null;
   let off = false;
-  try { off = !!JSON.parse(ev.meta || '{}').isOff; } catch {}
+  try {
+    const meta = JSON.parse(ev.meta || '{}');
+    if (meta.noShare) return null; // テンプレートで「共有しない」にしたシフト
+    off = !!meta.isOff;
+  } catch {}
   let best = null;
   const groups = [], members = [];
   for (const r of rules) {
@@ -72,7 +76,7 @@ export function presentShift(e, acc) {
   }
   if (acc.shift === 'full') {
     out.title = e.title;
-    out.meta = { short: e.meta.short, color: e.meta.color, isOff: off };
+    out.meta = { short: e.meta.short, color: e.meta.color, isOff: off, brk: e.meta.brk };
     if (acc.place && e.loc) out.loc = e.loc;
   } else {
     out.title = off ? '休み' : '仕事';

@@ -3,11 +3,17 @@ import { S, saveEvents, deleteEvents, newId, groupById } from '../lib/store.js';
 import { myShiftOn } from '../lib/cal.js';
 import { addDays } from '../../shared/dates.js';
 import { CHARA_OK } from '../ui.jsx';
-import { shortDay } from '../lib/cal.js';
+import { shortDay, hm } from '../lib/cal.js';
+
+// テンプレートの時間の表示（例：9:00〜18:20）
+export const tplTime = (t) => (t.allDay ? (t.isOff ? '休み' : '終日') : `${hm(t.start)}〜${t.end <= t.start ? '翌' : ''}${hm(t.end)}`);
+// テンプレートに登録されている勤務先
+export const workplaces = () => [...new Set((S.settings.templates || []).map((t) => (t.loc || '').trim()).filter(Boolean))];
 
 export function shiftEvent(t, date, existing) {
   const share = t.share || { vis: 'private', groups: [], busyGroups: [] };
-  const groups = (share.groups || []).filter((g) => groupById(g));
+  // 「このシフトは共有しない」テンプレートは、共有ルールにもグループ共有にも乗せない
+  const groups = t.noShare ? [] : (share.groups || []).filter((g) => groupById(g));
   const ev = {
     ...(existing || {}),
     id: existing ? existing.id : newId('s'),
@@ -29,7 +35,7 @@ export function shiftEvent(t, date, existing) {
     members: [],
     detail: 'full',
     notify: t.notify || [],
-    meta: { tpl: t.id, short: t.short || t.name.slice(0, 1), color: t.color, isOff: !!t.isOff },
+    meta: { tpl: t.id, short: t.short || t.name.slice(0, 1), color: t.color, isOff: !!t.isOff, ...(!t.allDay && t.brk > 0 ? { brk: t.brk } : {}), ...(t.noShare ? { noShare: true } : {}) },
     src: (existing && existing.src) || 'shift',
   };
   if (!ev.allDay && ev.end <= ev.start) ev.endDate = addDays(date, 1);

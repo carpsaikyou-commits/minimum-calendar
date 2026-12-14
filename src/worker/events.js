@@ -149,7 +149,7 @@ export function present(row, acc, cats) {
   e.canEdit = acc.level === 'edit';
   const c = cats.get(e.owner)?.get(e.cat);
   if (c) e.catInfo = c;
-  if (e.meta) e.meta = { tpl: undefined, short: e.meta.short, color: e.meta.color, isOff: e.meta.isOff, annivType: e.meta.annivType, baseYear: e.meta.baseYear, url: e.meta.url, meet: e.meta.meet, check: e.meta.check, geo: e.meta.geo };
+  if (e.meta) e.meta = { tpl: undefined, short: e.meta.short, color: e.meta.color, isOff: e.meta.isOff, brk: e.meta.brk, annivType: e.meta.annivType, baseYear: e.meta.baseYear, url: e.meta.url, meet: e.meta.meet, check: e.meta.check, geo: e.meta.geo };
   return e;
 }
 
@@ -245,6 +245,9 @@ function cleanEvent(inp, me) {
   const m = {};
   for (const k of ['tpl', 'short', 'color', 'annivType', 'importId', 'icsUid']) if (meta[k] != null) m[k] = str(meta[k], 80);
   if (meta.isOff) m.isOff = true;
+  // シフト：休憩（分）と、このシフトは共有しない設定
+  if (meta.brk != null) { const b = Math.round(Number(meta.brk)); if (Number.isFinite(b) && b > 0 && b <= 600) m.brk = b; }
+  if (meta.noShare) m.noShare = true;
   if (meta.baseYear && Number(meta.baseYear) > 1900 && Number(meta.baseYear) < 2200) m.baseYear = Number(meta.baseYear);
   // 予定の場所の地域（天気用。市区町村程度の位置）
   if (meta.geo && typeof meta.geo === 'object') {

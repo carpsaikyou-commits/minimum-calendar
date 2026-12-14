@@ -199,6 +199,9 @@ export function shiftMinutes(ev) {
   if (!ev || ev.allDay || (ev.meta && ev.meta.isOff)) return 0;
   let m = toMin(ev.end) - toMin(ev.start);
   if (m <= 0) m += 1440;
+  // 休憩時間を除いた実働
+  const b = ev.meta && Number(ev.meta.brk);
+  if (b > 0) m = Math.max(0, m - b);
   return m;
 }
 

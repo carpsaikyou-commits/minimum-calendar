@@ -15,9 +15,12 @@ export const PALETTE = {
 };
 export const COLOR_KEYS = Object.keys(PALETTE);
 export const pal = (k) => PALETTE[k] || PALETTE.gray;
+// シフト記号などに使う淡い色（文字色 ink とのコントラスト 4:1 以上）
+const soft = (hex, a = 0.35) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + 255 * (1 - a)).toString(16).padStart(2, '0')).join('');
+const SOFT = {};
 export const colorVars = (k) => {
   const p = pal(k);
-  return { '--c': p.c, '--cbg': p.bg, '--cink': p.ink };
+  return { '--c': p.c, '--cbg': p.bg, '--cink': p.ink, '--csoft': SOFT[p.c] || (SOFT[p.c] = soft(p.c)) };
 };
 
 export const CATEGORY_ICONS = ['briefcase', 'user', 'heart', 'users', 'home', 'plane', 'gift', 'sun', 'star', 'book', 'coffee', 'music', 'run', 'cart', 'hospital', 'tag'];
@@ -41,7 +44,22 @@ export const DEFAULT_TEMPLATES = [
   { id: 'night', name: '夜勤', short: '夜', start: '21:00', end: '09:00', allDay: false, isOff: false, color: 'purple' },
   { id: 'off', name: '休み', short: '休', allDay: true, isOff: true, color: 'lightgreen' },
   { id: 'paid', name: '有給', short: '有', allDay: true, isOff: true, color: 'teal' },
-].map((t) => ({ loc: '', notify: [], share: { vis: 'private', groups: [], busyGroups: [] }, ...t }));
+].map((t) => ({ loc: '', notify: [], brk: 0, share: { vis: 'private', groups: [], busyGroups: [] }, ...t }));
+
+// 記号のセット（例：A・B・C・H・休）。全員共通の設定ではなく、追加した人の個人テンプレートとして保存する
+export const SHIFT_SET_ABCH = [
+  { short: 'A', name: '早番', start: '09:00', end: '18:20', color: 'yellow' },
+  { short: 'B', name: '中番', start: '10:30', end: '19:50', color: 'green' },
+  { short: 'C', name: '遅番', start: '11:00', end: '20:20', color: 'blue' },
+  { short: 'H', name: 'Hシフト', start: '10:00', end: '19:20', color: 'purple' },
+  { short: '休', name: '休日', allDay: true, isOff: true, color: 'gray' },
+];
+
+// 記号の比較用（全角・半角、大文字・小文字の違いをなくす）
+export const normCode = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, '').toUpperCase();
+
+// 休憩時間の表示
+export const brkLabel = (m) => (!m ? 'なし' : m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}`);
 
 export const GROUP_KINDS = [
   { id: 'couple', name: '恋人', icon: 'heart', color: 'pink' },
@@ -123,7 +141,7 @@ export function normalizeSettings(s) {
   out.prefs = { ...d.prefs, ...((s && s.prefs) || {}) };
   if (!Array.isArray(out.categories) || !out.categories.length) out.categories = d.categories;
   if (!Array.isArray(out.templates)) out.templates = d.templates;
-  out.templates = out.templates.map((t) => ({ loc: '', notify: [], ...t, share: { vis: 'private', groups: [], busyGroups: [], ...(t.share || {}) } }));
+  out.templates = out.templates.map((t) => ({ loc: '', notify: [], brk: 0, ...t, share: { vis: 'private', groups: [], busyGroups: [], ...(t.share || {}) } }));
   if (!Array.isArray(out.eventTemplates)) out.eventTemplates = [];
   if (!Array.isArray(out.confirmedMonths)) out.confirmedMonths = [];
   if (!out.labelMap || typeof out.labelMap !== 'object') out.labelMap = {};

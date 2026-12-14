@@ -10,7 +10,7 @@ import { occurrencesIn, byDate, layoutWeek, monthWeeks, inScope, isMine, myShift
 import { addDays, todayLocal, parts, ymd, addMonths, weekStartOf, WD, dow, diffDays, toMin, nowJST, pad } from '../../shared/dates.js';
 import { holidayName } from '../../shared/holidays.js';
 import { newEvent, openEvent, eventMenu } from './EventSheet.jsx';
-import { applyTemplate, removeShift } from './shiftOps.js';
+import { applyTemplate, removeShift, tplTime } from './shiftOps.js';
 import { incoming } from '../lib/shiftShare.js';
 import { commonOffWith, meetSlots, minLabel, sharedOwners } from '../lib/meet.js';
 
@@ -446,7 +446,7 @@ export function DayPanel({ date, free }) {
             return (
               <button class={'tchip' + (t.isOff ? ' off' : '') + (on ? ' on' : '')} style={colorVars(t.color)}
                 onClick={() => (on ? removeShift(date) : applyTemplate(t, [date]))} aria-pressed={!!on}>
-                <span class="s">{t.short || t.name.slice(0, 1)}</span>{t.name}
+                <span class="s">{t.short || t.name.slice(0, 1)}</span><span class="tt">{t.name}<small>{tplTime(t)}</small></span>
               </button>
             );
           })}

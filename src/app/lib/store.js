@@ -75,14 +75,17 @@ export function setUi(patch) {
 
 // ---------- 端末内保存 ----------
 let saveTimer = null;
+function writeNow() {
+  clearTimeout(saveTimer);
+  const ok = S.me
+    // settingsDirty：サーバーへまだ送っていない設定の変更がある（次に開いたときに送る）
+    ? writeLS(LS.acct, { me: S.me, settings: S.settings, settingsDirty, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, polls: S.polls, since: S.since, epoch: S.epoch, config: S.config })
+    : writeLS(LS.guest, { settings: S.settings, events: S.events, dayMarks: S.dayMarks });
+  if (!ok) toast('端末の保存容量が足りません', { error: true });
+}
 export function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const ok = S.me
-      ? writeLS(LS.acct, { me: S.me, settings: S.settings, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, polls: S.polls, since: S.since, epoch: S.epoch, config: S.config })
-      : writeLS(LS.guest, { settings: S.settings, events: S.events, dayMarks: S.dayMarks });
-    if (!ok) toast('端末の保存容量が足りません', { error: true });
-  }, 250);
+  saveTimer = setTimeout(writeNow, 250);
 }
 const persistQueue = () => writeLS(LS.queue, { user: S.me && S.me.id, ops: S.queue });
 
@@ -194,6 +197,7 @@ async function pushSettings() {
   try {
     await put('/api/settings', { settings: S.settings });
     settingsDirty = false;
+    persist();
   } catch (e) {
     if (e.status === 0) return; // オフライン：あとで送る
     settingsDirty = false;
@@ -394,6 +398,7 @@ function loadGuest() {
 function loadAccountCache(acct) {
   S.me = acct.me;
   S.settings = normalizeSettings(acct.settings);
+  settingsDirty = !!acct.settingsDirty;
   S.events = acct.events || {};
   S.groups = acct.groups || [];
   S.invites = acct.invites || [];
@@ -417,6 +422,7 @@ export async function boot() {
     emit();
     await flush();
     await pull(!S.since);
+    if (settingsDirty) pushSettings(); // 前回、送る前に閉じた設定の変更
   } else {
     loadGuest();
     S.booting = false;
@@ -428,7 +434,14 @@ export async function boot() {
     } catch {}
   }
   setInterval(() => { if (document.visibilityState === 'visible' && S.me) syncNow(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.me) syncNow(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.me) syncNow();
+    // 閉じる・切り替える直前：端末への保存と、設定の送信をすぐに行う
+    if (document.visibilityState === 'hidden') {
+      writeNow();
+      if (settingsDirty && S.me) { clearTimeout(settingsTimer); pushSettings(); }
+    }
+  });
   window.addEventListener('online', () => { S.net.online = true; emit(); if (S.me) syncNow(); });
   window.addEventListener('offline', () => { S.net.online = false; emit(); });
 }
@@ -443,6 +456,8 @@ async function enterAccount(me, { keepGuest } = {}) {
   S.me = me;
   S.net.authExpired = false;
   if (!sameUser) {
+    settingsDirty = false;
+    clearTimeout(settingsTimer);
     S.events = {};
     S.groups = [];
     S.shiftShares = { mine: [], incoming: [] };
@@ -499,6 +514,8 @@ export async function logout() {
   try { await post('/api/logout'); } catch {}
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
+  settingsDirty = false;
+  clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
   S.polls = [];
   loadGuest();
@@ -513,6 +530,8 @@ export async function logout() {
 export function forgetAccount() {
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
+  settingsDirty = false;
+  clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
   S.polls = [];
   loadGuest();
