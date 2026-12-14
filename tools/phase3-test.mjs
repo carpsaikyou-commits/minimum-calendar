@@ -245,7 +245,7 @@ try {
   const titleIn = await top().locator('input').first().inputValue();
   ok(titleIn === 'ラーメン屋「架空軒」', `予定の画面にタイトルが入る（${titleIn}）`);
   await top().locator('.sheet-f .btn.primary:has-text("登録する")').click();
-  await wait(2000);
+  await page.waitForFunction(() => { const s = [...document.querySelectorAll('.sheet')].pop(); return s && s.textContent.includes('に予定があります'); }, null, { timeout: 10000 }).catch(() => {});
   ok((await top().textContent()).includes('に予定があります'), '予定にすると「予定があります」と表示');
   await shot('p3-06-wish-event');
   const evs = (await A.get('/api/sync')).data.events.filter((e) => e.title === 'ラーメン屋「架空軒」');

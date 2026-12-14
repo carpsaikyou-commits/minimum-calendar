@@ -443,14 +443,23 @@ export async function boot() {
     await pull(!S.since);
     if (settingsDirty) pushSettings(); // 前回、送る前に閉じた設定の変更
   } else {
-    loadGuest();
-    S.booting = false;
-    emit();
-    // 以前ログインしたクッキーが残っている場合
-    try {
-      const { me } = await get('/api/me', { timeout: 8000 });
-      if (me) await enterAccount(me, { keepGuest: true });
-    } catch {}
+    // ログインのクッキーだけが残っている場合（Safari が端末の保存内容を消したときなど）、
+    // ゲストの画面を出してからアカウントに切り替えると、その間の操作がゲスト側に入ってしまう。
+    // そのため確認を少し（最大1.5秒）待ち、間に合えば最初からアカウントの画面で開く
+    const meP = get('/api/me', { timeout: 8000 }).then((d) => (d && d.me) || null, () => null);
+    const quick = await Promise.race([meP, new Promise((ok) => setTimeout(() => ok(undefined), 1500))]);
+    if (quick) {
+      S.booting = false;
+      await enterAccount(quick, { keepGuest: true });
+    } else {
+      loadGuest();
+      S.booting = false;
+      emit();
+      if (quick === undefined) {
+        const me = await meP;
+        if (me) await enterAccount(me, { keepGuest: true });
+      }
+    }
   }
   setInterval(() => { if (document.visibilityState === 'visible' && S.me) syncNow(); }, 60000);
   document.addEventListener('visibilitychange', () => {

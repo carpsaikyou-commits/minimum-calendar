@@ -41,6 +41,7 @@ await page.route('**/api/sync*', async (route) => {
   if (process.env.DEBUG) console.log('sync', route.request().url().replace(BASE, ''), 'req', t % 100000, 'fetched', syncs.at(-1) % 100000, 'delivered', Date.now() % 100000, 'full', body.includes('"full":true'), 'has0215', body.includes('2027-02-15'));
 });
 if (process.env.DEBUG) page.on('response', (r) => { if (r.url().includes('/api/events/batch')) console.log('batch', Date.now() % 100000); });
+if (process.env.DEBUG) { page.on('request', (q) => { if (q.url().includes('/api/settings')) console.log('settings req', Date.now() % 100000); }); page.on('response', (r) => { if (r.url().includes('/api/settings')) console.log('settings res', r.status(), Date.now() % 100000); }); page.on('requestfailed', (q) => console.log('failed', q.method(), q.url().replace(BASE, ''), q.failure() && q.failure().errorText)); }
 const chips = () => page.evaluate(() => [...document.querySelectorAll('.schip')].map((e) => e.textContent));
 try {
   await page.goto(BASE + '/');
