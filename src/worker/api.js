@@ -81,6 +81,21 @@ function cleanSettings(inp, prev) {
     if (p.wages && typeof p.wages === 'object') for (const [k, v] of Object.entries(p.wages).slice(0, 20)) { const n = num(v, 100000); if (n) wages[String(k).slice(0, 40)] = n; }
     out.pay = { on: !!p.on, wage: num(p.wage, 100000), wages, closeDay: num(p.closeDay, 28), payDay: num(p.payDay, 28), payMonth: p.payMonth ? 1 : 0, night: !!p.night, ot: !!p.ot, trans: num(p.trans, 100000) };
   }
+  // 共有されたシフトの呼び方（見る人が自分の画面用に決める）：{ 相手のID: { 記号: 呼び方 } }
+  if (inp.shiftNames !== undefined) {
+    const src = inp.shiftNames && typeof inp.shiftNames === 'object' ? inp.shiftNames : {};
+    const o = {};
+    for (const [uid, m] of Object.entries(src).slice(0, 30)) {
+      if (!m || typeof m !== 'object' || !/^[\w-]{1,64}$/.test(uid)) continue;
+      const mm = {};
+      for (const [code, name] of Object.entries(m).slice(0, 40)) {
+        const c = String(code).trim().slice(0, 8), n = String(name == null ? '' : name).trim().slice(0, 20);
+        if (c && n) mm[c] = n;
+      }
+      if (Object.keys(mm).length) o[uid] = mm;
+    }
+    out.shiftNames = o;
+  }
   // シフトが確定した期間
   if (inp.shiftFixed !== undefined) {
     const list = Array.isArray(inp.shiftFixed) ? inp.shiftFixed : [];
@@ -433,6 +448,12 @@ export async function handleFeed(env, url) {
   const circle = await loadCircle(env, u.id);
   let events = (await visibleEvents(env, circle)).filter((e) => e.src !== 'icsub' && e.src !== 'google');
   if (!(st.prefs || {}).feedIncludeShared) events = events.filter((e) => e.owner === u.id);
+  // 共有されたシフトは、自分で決めた呼び方で書き出す（例：相手の「A番」→ 自分の「早番」）
+  const names = st.shiftNames || {};
+  events = events.map((e) => {
+    const alias = e.kind === 'shift' && e.owner !== u.id && !e.busy && e.meta && e.meta.short && names[e.owner] && names[e.owner][e.meta.short];
+    return alias ? { ...e, title: alias } : e;
+  });
   return new Response(buildIcs(events, 'ミニマムカレンダー', url.host), {
     headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, max-age=900', 'x-robots-tag': 'noindex' },
   });

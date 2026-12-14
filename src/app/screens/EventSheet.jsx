@@ -4,7 +4,7 @@ import { Icon } from '../icons.jsx';
 import { S, saveEvent, saveEvents, deleteEvents, newId, myId, peopleMap, toast, updateSettings, categoryOf, groupById } from '../lib/store.js';
 import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Seg, CHARA_OK, HScroll } from '../ui.jsx';
 import { colorVars, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, notifyLabel, REPEATS, repeatId, ANNIV_TYPES, annivType, pal, brkLabel } from '../lib/defaults.js';
-import { isMine, timeRange, dayLabel, shortDay, hm, ownerOf, nextAnniv, shiftMinutes, minutesLabel } from '../lib/cal.js';
+import { isMine, timeRange, dayLabel, shortDay, hm, ownerOf, nextAnniv, shiftMinutes, minutesLabel, evTitle, shiftAlias, shiftCode } from '../lib/cal.js';
 import { addDays, todayLocal, toMin, fromMin, diffDays, parts, isDate } from '../../shared/dates.js';
 import { rruleLabel } from '../../shared/recur.js';
 import { EventWeather, MapLink } from './Weather.jsx';
@@ -58,7 +58,7 @@ export function eventMenu(ev, occDate) {
     mine && ev.rrule && { icon: 'x', label: 'この日だけ削除', onClick: () => deleteOne(ev, occDate) },
     mine && { icon: 'trash', label: ev.rrule ? '繰り返しをすべて削除' : '削除', danger: true, onClick: () => deleteEvents([ev.id]) },
   ];
-  openMenu(ev.title + (occDate ? `・${dayLabel(occDate)}` : ''), items);
+  openMenu(evTitle(ev) + (occDate ? `・${dayLabel(occDate)}` : ''), items);
 }
 
 function duplicate(ev, occDate) {
@@ -526,7 +526,7 @@ export function EventDetail(props) {
   };
   const share = mine && ev.vis !== 'private' ? (ev.vis === 'groups' ? (ev.groups || []).map(groupById).filter(Boolean).map((g) => g.name).join('・') : 'メンバー') : '';
   return (
-    <Sheet {...props} title={ev.busy ? '予定あり' : ev.title || '（タイトルなし）'} label="予定の詳細" footer={
+    <Sheet {...props} title={evTitle(ev) || '（タイトルなし）'} label="予定の詳細" footer={
       <>
         {mine && <button class="btn ic-only danger" onClick={remove} aria-label="削除"><Icon name="trash" size={20} /></button>}
         {!ev.busy && ev.kind !== 'shift' && <button class={'btn' + (mine ? ' ic-only' : '')} onClick={() => later(() => duplicate(ev, occDate))} aria-label="複製"><Icon name="copy" size={mine ? 20 : 18} />{mine ? '' : '自分の予定に複製'}</button>}
@@ -537,6 +537,7 @@ export function EventDetail(props) {
         <div class="rowi"><span class="ibox" style={{ '--cbg': c.bg, '--cink': c.ink }}><Icon name="cal" size={20} /></span>
           <div class="grow"><div class="ttl">{dayLabel(d)}{ev.endDate && ev.endDate !== ev.date ? ` 〜 ${dayLabel(addDays(d, diffDays(ev.date, ev.endDate)))}` : ''}</div><div class="sub">{timeRange(ev, null, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}{ev.kind === 'shift' && !ev.allDay && ev.meta && ev.meta.brk > 0 ? `・休憩${brkLabel(ev.meta.brk)}（実働 ${minutesLabel(shiftMinutes(ev))}）` : ''}</div></div></div>
         {!mine && owner && <div class="rowi"><Avatar p={owner} /><div class="grow"><div class="ttl">{owner.name}さんの予定</div>{via.length > 0 && <div class="sub">{via.map((g) => g.name).join('・')} で共有</div>}</div></div>}
+        {!mine && owner && ev.kind === 'shift' && !ev.busy && shiftCode(ev) && <ShiftNameRow ev={ev} owner={owner} />}
         {ext && <div class="rowi"><span class="ibox"><Icon name="link" size={20} /></span><div class="grow"><div class="ttl">外部カレンダーから取り込んだ予定</div><div class="sub">{(ev.meta && ev.meta.subName) || '購読カレンダー'}・ここでは編集できません</div></div></div>}
         {ev.busy && <div class="rowi"><span class="ibox"><Icon name="lock" size={20} /></span><div class="grow"><div class="sub">内容は共有されていません</div></div></div>}
         {cat && !ev.busy && <div class="rowi"><span class="ibox" style={colorVars(cat.color)}><Icon name={cat.icon || 'tag'} size={20} /></span><div class="grow">{cat.name}</div></div>}
@@ -551,6 +552,42 @@ export function EventDetail(props) {
       </div>
       {S.me && !ev.busy && !ext && ev.kind !== 'shift' && ev.vis && ev.vis !== 'private' && !String(ev.id).startsWith('local') && <Social ev={ev} />}
     </Sheet>
+  );
+}
+
+// ---------- 共有されたシフトの呼び方（自分の画面だけ。相手のシフトは変えない） ----------
+function ShiftNameRow({ ev, owner }) {
+  const code = shiftCode(ev);
+  const cur = shiftAlias(ev);
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState('');
+  const save = (name) => {
+    const n = String(name || '').trim().slice(0, 20);
+    const all = { ...(S.settings.shiftNames || {}) };
+    const m = { ...(all[ev.owner] || {}) };
+    if (n && n !== ev.title) m[code] = n; else delete m[code];
+    if (Object.keys(m).length) all[ev.owner] = m; else delete all[ev.owner];
+    updateSettings({ shiftNames: all });
+    setEdit(false);
+    toast(n && n !== ev.title ? `${owner.name}さんの「${code}」を「${n}」と表示します` : `${owner.name}さんと同じ呼び方に戻しました`);
+  };
+  return (
+    <div class="rowi" style="align-items:flex-start">
+      <span class="ibox"><Icon name="tag" size={20} /></span>
+      <div class="grow" style="min-width:0">
+        <div class="sub">自分の画面での呼び方（記号「{code}」）</div>
+        {edit ? (
+          <div class="row" style="margin-top:6px">
+            <input class="input grow" value={v} maxLength={20} placeholder={ev.title} aria-label="自分の画面での呼び方" onInput={(e) => setV(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) save(v); }} />
+            <button class="btn sm primary" onClick={() => save(v)}>保存</button>
+          </div>
+        ) : (
+          <div class="ttl">{cur || ev.title}<button class="link-btn" style="margin-left:10px" onClick={() => { setV(cur || ev.title); setEdit(true); }}>変更</button></div>
+        )}
+        <p class="hint" style="margin:4px 0 0">{owner.name}さんの画面では「{ev.title}」と表示されます。ここで変えても、{owner.name}さんのシフトは変わりません。</p>
+        {cur && !edit && <button class="link-btn" style="margin-top:4px" onClick={() => save('')}>{owner.name}さんと同じ呼び方に戻す</button>}
+      </div>
+    </div>
   );
 }
 

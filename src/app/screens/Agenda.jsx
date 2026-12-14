@@ -4,7 +4,7 @@ import { Icon } from '../icons.jsx';
 import { S, setUi, peopleMap } from '../lib/store.js';
 import { Chara, CHARA_WAVE } from '../ui.jsx';
 import { colorVars, annivType } from '../lib/defaults.js';
-import { occurrencesIn, byDate, compareOcc, isMine, inScope, dayLabel, relDay, dayTone, nextAnniv, hm, shiftMinutes, minutesLabel, timeRange } from '../lib/cal.js';
+import { occurrencesIn, byDate, compareOcc, isMine, inScope, dayLabel, relDay, dayTone, nextAnniv, hm, shiftMinutes, minutesLabel, timeRange, evTitle } from '../lib/cal.js';
 import { addDays, todayLocal, parts, WD, dow, nowJST, toMin, diffDays } from '../../shared/dates.js';
 import { EvRow } from './Calendar.jsx';
 import { newEvent, openEvent } from './EventSheet.jsx';
@@ -79,7 +79,7 @@ function TodayBrief({ today, nowMin, todays, upcoming, people, mt }) {
       <button class="tb-row" onClick={() => openEvent(e, next.o.date)}>
         <span class="tb-ic"><Icon name="clock" size={17} /></span>
         <span class="grow">
-          <div class="t">{e.busy ? '予定あり' : e.title}{own ? <span class="muted">（{own.name}さん）</span> : null}</div>
+          <div class="t">{evTitle(e)}{own ? <span class="muted">（{own.name}さん）</span> : null}</div>
           <div class="s">次の予定・{when}{next.d === today ? `（${hm(e.start)}〜）` : ''}</div>
         </span>
       </button>
@@ -95,7 +95,7 @@ function TodayBrief({ today, nowMin, todays, upcoming, people, mt }) {
         <span class={'tb-ic sc' + (off ? ' off' : '')} style={colorVars(e.meta && e.meta.color || p.color || 'blue')}>{e.busy ? '・' : shortCode(e)}</span>
         <span class="grow">
           <div class="t">{p.name}さん<span class="muted">の今日</span></div>
-          <div class="s">{e.busy ? '予定あり' : off ? e.title : `${e.title}${e.allDay ? '' : `・${hm(e.start)}〜${hm(e.end)}`}`}</div>
+          <div class="s">{e.busy ? '予定あり' : off ? evTitle(e) : `${evTitle(e)}${e.allDay ? '' : `・${hm(e.start)}〜${hm(e.end)}`}`}</div>
         </span>
       </button>
     );

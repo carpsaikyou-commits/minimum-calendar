@@ -237,49 +237,67 @@ button.rowi:active { background: var(--bg2); }
 @keyframes toastin { from { opacity: 0; transform: translate(-50%, 12px); } }
 
 /* ---------- カレンダー ---------- */
-.cal-head { display: flex; align-items: center; gap: 4px; margin: 2px 0 8px; }
+.cal-head { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; }
 .cal-head .ym { font-size: 1.35rem; font-weight: 700; padding: 0 6px; display: flex; align-items: baseline; gap: 4px; white-space: nowrap; border-radius: 12px; }
 .cal-head .ym small { font-size: .9rem; color: var(--muted); font-weight: 500; }
 .cal-head .grow { flex: 1; }
 .today-btn { height: 34px; padding: 0 12px; white-space: nowrap; flex: none; border-radius: 999px; border: 1px solid var(--line2); font-size: .82rem; font-weight: 700; background: #fff; }
 .today-btn:active { transform: scale(.96); }
-.wk-head { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 3px; }
-.wk-head div { text-align: center; font-size: .72rem; font-weight: 700; color: var(--muted); padding: 2px 0; }
+.wk-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-bottom: 2px; }
+.wk-head div { text-align: center; font-size: .72rem; font-weight: 700; color: var(--muted); padding: 1px 0; }
 .wk-head .sat { color: var(--sat); }
 .wk-head .sun { color: var(--sun); }
 
-.month-wrap { position: relative; overflow: hidden; touch-action: pan-y; }
-.month { display: grid; gap: 3px; will-change: transform; }
+/* 月のカレンダー：1か月を画面いっぱいに。予定は塗りつぶしの帯で見分けやすく */
+.month-wrap { position: relative; overflow: hidden; touch-action: pan-y; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.month { display: grid; will-change: transform; }
 .month.anim { transition: transform .28s var(--ease), opacity .28s; }
-.wrow { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; height: var(--row-h, 76px); }
-.dcell { position: relative; border-radius: 10px; background: var(--bg2); padding: 3px 0 0; text-align: left; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; min-width: 0; }
-.dcell.sat { background: var(--sat-bg); }
-.dcell.sun { background: var(--sun-bg); }
-.dcell.out { opacity: .42; }
-.dcell.sel { background: #fff; box-shadow: inset 0 0 0 2px var(--rs); }
-.dcell .dh { display: flex; align-items: center; gap: 2px; height: 18px; padding: 0 3px 0 4px; }
-.dcell .dn { font-size: 11.5px; font-weight: 700; min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.wrow { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); height: var(--row-h, 76px); border-bottom: 1px solid var(--line); transition: height .22s var(--ease); }
+.wrow:last-child { border-bottom: 0; }
+.dcell { position: relative; background: #fff; padding: 2px 0 0; text-align: left; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; min-width: 0; border-right: 1px solid var(--line); }
+.dcell:nth-child(7) { border-right: 0; }
+.dcell.sat { background: #F7FAFD; }
+.dcell.sun { background: #FDF7F7; }
+.dcell.out { background: #FAFAFB; }
+.dcell.out .dh { opacity: .42; }
+.dcell.sel { background: var(--rs-bg); box-shadow: inset 0 0 0 2px var(--rs); }
+.dcell .dh { display: flex; align-items: center; gap: 2px; height: 19px; padding: 0 3px; }
+.dcell .dn { font-size: 12px; font-weight: 700; min-width: 19px; height: 19px; line-height: 19px; padding: 0 2px; text-align: center; border-radius: 10px; font-variant-numeric: tabular-nums; color: var(--ink); }
 .dcell.sat .dn { color: var(--sat); }
 .dcell.sun .dn { color: var(--sun); }
-.dcell.today .dn { background: var(--rs); color: #fff; }
-.dcell .hol { display: none; font-size: 9px; color: var(--sun); white-space: nowrap; overflow: hidden; flex: 1; min-width: 0; }
-.dcell .ann { color: var(--rs); display: inline-flex; }
-.dcell .sp { flex: 1; }
-.schip { height: 15px; min-width: 15px; padding: 0 3px; border-radius: 5px; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; background: var(--csoft, var(--c)); color: var(--cink, #fff); flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; }
+.dcell.today .dn { background: #CF5A7C; color: #fff; }
+.dcell .ann { color: var(--rs-ink); display: inline-flex; }
+.dcell .sp { flex: 1; min-width: 0; }
+.schip { height: 16px; min-width: 16px; padding: 0 3px; border-radius: 5px; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; background: var(--csoft, var(--c)); color: var(--cink, #fff); flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .schip.off { background: var(--cbg); color: var(--cink); box-shadow: inset 0 0 0 1px var(--csoft); }
-.bars { position: absolute; left: 0; right: 0; top: 22px; bottom: 0; pointer-events: none; }
-.bar { position: absolute; height: 15px; line-height: 15px; font-size: 10px; font-weight: 500; padding: 0 3px; border-radius: 4px; overflow: hidden; white-space: nowrap; background: var(--cbg); color: var(--cink); pointer-events: auto; text-overflow: clip; }
-.bar.timed { background: transparent; color: var(--ink2); padding-left: 2px; }
-.bar.timed::before { content: ""; display: inline-block; width: 3px; height: 9px; border-radius: 2px; background: var(--c); margin-right: 2px; vertical-align: -1px; }
+.bars { position: absolute; left: 0; right: 0; top: 21px; bottom: 0; pointer-events: none; }
+.bar { position: absolute; height: 16px; line-height: 16px; font-size: 11px; font-weight: 500; padding: 0 3px 0 5px; border-radius: 4px; overflow: hidden; white-space: nowrap; background: var(--cp, var(--cbg)); color: #34343C; box-shadow: inset 2px 0 0 var(--c); pointer-events: auto; text-overflow: clip; letter-spacing: -.01em; cursor: pointer; }
+.bar.contL { box-shadow: none; padding-left: 3px; }
+.bar.hol { background: #FBEAEA; color: #A8403B; font-weight: 600; box-shadow: none; padding-left: 4px; }
 .bar.contL { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .bar.contR { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.bar.busy { background: repeating-linear-gradient(135deg, #EFEFF2 0 4px, #F6F6F8 4px 8px); color: var(--muted); }
-.bar .od { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--oc); margin-right: 2px; vertical-align: 1px; }
-.more { position: absolute; height: 15px; line-height: 15px; font-size: 9.5px; font-weight: 700; color: var(--muted); padding: 0 4px; white-space: nowrap; overflow: hidden; }
+.bar.busy { background: repeating-linear-gradient(135deg, #ECECEF 0 4px, #F5F5F7 4px 8px); color: var(--ink2); box-shadow: none; }
+/* 相手の予定・シフト：日付の下に小さく（頭文字＋略した名前） */
+.dcell .oth { margin-top: auto; padding: 0 2px 2px; display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.dcell .oth.with-co { padding-right: 16px; }
+.orow { display: flex; align-items: center; gap: 2px; height: 14px; min-width: 0; font-size: 10px; line-height: 14px; color: #6A6A73; }
+.orow .oi { flex: none; width: 12px; height: 12px; border-radius: 50%; display: grid; place-items: center; background: var(--ob); color: var(--oc); font-size: 8px; font-style: normal; font-weight: 700; line-height: 1; }
+.orow .ot { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: clip; letter-spacing: -.02em; }
+.orow .os { font-weight: 700; color: #4A4A52; }
+.month-wrap.compact .orow { height: 12px; line-height: 12px; font-size: 9px; }
+.month-wrap.compact .orow .oi { width: 11px; height: 11px; font-size: 7.5px; }
+.bar .tm { margin-right: 3px; font-weight: 400; opacity: .9; }
+.more { position: absolute; height: 16px; line-height: 16px; font-size: 10.5px; font-weight: 700; color: var(--ink2); padding: 0 3px; white-space: nowrap; overflow: hidden; pointer-events: auto; cursor: pointer; }
+.month-wrap.compact .bar, .month-wrap.compact .more { height: 14px; line-height: 14px; font-size: 10px; padding: 0 3px; }
+.more.corner { top: auto; bottom: 1px; width: 20px; height: 13px; line-height: 13px; padding: 0; font-size: 9px; text-align: right; color: var(--muted); }
+.bar .ai { display: inline-block; vertical-align: -1px; margin-right: 2px; }
 @media (min-width: 768px) {
-  .dcell .hol { display: block; }
-  .bar, .more { font-size: 11px; height: 17px; line-height: 17px; }
-  .dcell .dn { font-size: 12.5px; }
+  .bar, .more { font-size: 12px; height: 18px; line-height: 18px; }
+  .dcell .dh { height: 22px; }
+  .dcell .dn { font-size: 13px; min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; }
+  .orow { height: 17px; line-height: 17px; font-size: 11.5px; gap: 3px; }
+  .orow .oi { width: 15px; height: 15px; font-size: 9px; }
+  .dcell .oth { padding: 0 4px 3px; }
 }
 
 /* 空き日モード */
@@ -295,7 +313,7 @@ button.rowi:active { background: var(--bg2); }
 .fv-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .fv-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 
-.member-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px 8px; padding: 2px 14px; }
+.member-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px 6px; padding: 2px 14px; }
 .member-chips::-webkit-scrollbar { display: none; }
 .member-chips .chip { min-height: 32px; padding: 0 10px 0 4px; font-size: .8rem; }
 .member-chips .chip:not(.on) { opacity: .55; }
@@ -696,7 +714,7 @@ div.wx-row, button.wx-row.muted { border: 1px dashed var(--line2); border-radius
 .bar .od { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: var(--oc); color: #fff; font-size: 8px; font-style: normal; font-weight: 700; line-height: 1; margin-right: 3px; vertical-align: 0; }
 .co-legend { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; color: var(--ink2); white-space: nowrap; padding: 0 4px; flex: none; }
 .co-legend i, .dcell .co { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: #E9F5EE; color: var(--save); font-style: normal; flex: none; }
-.dcell.co-off { background: linear-gradient(180deg, #EEF7F1, #F7FBF8); box-shadow: inset 0 0 0 1.5px #BFE0CB; }
+.dcell.co-off { background: #F1F8F3; }
 .dcell.co-off.sel { box-shadow: inset 0 0 0 2px var(--rs); }
 .meet { margin: -2px 0 12px; padding: 4px 12px 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; }
 .meet-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -710,12 +728,19 @@ div.wx-row, button.wx-row.muted { border: 1px dashed var(--line2); border-radius
 /* 月のマス：日付・天気・シフトが狭い画面でも欠けないように */
 .dcell .co { position: absolute; right: 3px; bottom: 3px; width: 13px; height: 13px; }
 @media (max-width: 430px) {
-  .dcell .dh { gap: 1px; padding: 0 2px 0 3px; }
-  .dcell .dn { min-width: 16px; font-size: 11px; }
-  .dcell .cwx .ic { width: 11px; height: 11px; }
-  .schip { min-width: 13px; padding: 0 2px; font-size: 9px; }
+  .dcell .dh { gap: 1px; padding: 0 2px; }
+  .dcell .cwx .ic { width: 12px; height: 12px; }
+  .schip { min-width: 15px; padding: 0 2px; }
   .dcell .ann .ic { width: 10px; height: 10px; }
 }
+/* カレンダーの上の天気（選んだ日） */
+.wx-box.wx-strip { margin: 0 0 8px; }
+.wx-strip .wx-row { min-height: 40px; padding: 4px 10px; gap: 7px; }
+div.wx-strip.wx-row, button.wx-strip.wx-row { margin: 0 0 8px; min-height: 40px; }
+.wx-row .wd { flex: none; font-size: .74rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--bg2); color: var(--ink2); white-space: nowrap; }
+.wx-row .wd.t { background: var(--rs-bg); color: var(--rs-ink); }
+.dp-close { width: 34px; height: 34px; margin-right: -4px; }
+.cal-layout.open .day-panel { margin-top: 10px; }
 
 /* ---------- 同期の状態 ---------- */
 .sync-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 11px; margin-right: 2px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink2); font-size: 12.5px; font-weight: 700; white-space: nowrap; }

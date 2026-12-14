@@ -45,6 +45,8 @@ const open = async (cl) => {
   return { ctx, page };
 };
 const wait = (p, ms = 450) => p.waitForTimeout(ms);
+// 保存が終わるまで待つ（遠い場所からの確認では数秒かかる）
+const saved = async (pg) => { await wait(pg, 600); await pg.waitForFunction(() => !document.body.innerText.includes('保存中') && !document.body.innerText.includes('停止中'), null, { timeout: 20000 }).catch(() => {}); await wait(pg, 600); };
 const tab = (p, i) => p.click(`.tabbar button >> nth=${i}`);
 
 console.log('■ 共有する側（あおい）');
@@ -59,7 +61,7 @@ ok(!(await a.page.isVisible('.sheet .share-form .chip.on')), '相手は最初ど
 await a.page.click('.sheet .share-form .chip:has-text("ゆうと")'); await wait(a.page, 200);
 ok((await a.page.textContent('.sheet .share-summary')).includes('ゆうとさんに'), '共有内容の確認文が出る');
 await a.page.screenshot({ path: `${OUT}/s02-sheet.png` });
-await a.page.click('.sheet-f .btn.primary'); await wait(a.page, 1200);
+await a.page.click('.sheet-f .btn.primary'); await saved(a.page);
 ok((await a.page.textContent('.sheet')).includes('いま共有している相手'), '保存後、共有中の相手を一覧で確認できる');
 await a.page.screenshot({ path: `${OUT}/s03-list.png` });
 await a.page.keyboard.press('Escape'); await wait(a.page, 500);
@@ -69,33 +71,33 @@ ok((await a.page.textContent('.share-btn')).includes('1'), '共有ボタンに�
 console.log('■ 共有された側（ゆうと）');
 const b = await open(B);
 await tab(b.page, 1); await wait(b.page, 900);
-const bars = await b.page.$$eval('.bar', (els) => els.map((e) => e.textContent));
-ok(bars.some((t) => t.includes('早番') && t.startsWith('あ')), `相手のシフトを名前の頭文字つきで表示: ${bars.slice(0, 3).join(' / ')}`);
+const bars = await b.page.$$eval('.orow', (els) => els.map((e) => e.textContent));
+ok(bars.some((t) => t === 'あ早'), `相手のシフトを名前の頭文字つきで小さく表示（早番→早）: ${bars.slice(0, 3).join(' / ')}`);
 ok(await b.page.isVisible('.member-chips .chip:has-text("あおい")'), 'メンバーごとの表示ON/OFF');
 const co = await b.page.$$eval('.dcell.co-off', (els) => els.map((e) => e.getAttribute('aria-label')));
 ok(co.some((x) => x.includes('12月16日')), `共通の休みを強調: ${co.join(' / ')}`);
 await b.page.screenshot({ path: `${OUT}/s04-partner-month.png` });
 // 12/15：仕事終わりに会える時間
-await b.page.click('.dcell[aria-label^="12月15日"]'); await wait(b.page, 500);
+await b.page.click('.dcell[aria-label^="12月15日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 500);
 const m15 = (await b.page.textContent('.meet').catch(() => '')) || '';
 ok(m15.includes('20:00〜24:00') && m15.includes('仕事終わり'), '仕事終わりに会える時間（20:00〜24:00）: ' + m15.replace(/\s+/g, ' ').slice(0, 60));
 await b.page.evaluate(() => document.querySelector('.meet').scrollIntoView({ block: 'center' }));
 await b.page.screenshot({ path: `${OUT}/s05-meet.png` });
-await b.page.click('.dcell[aria-label^="12月16日"]'); await wait(b.page, 400);
+await b.page.click('.dcell[aria-label^="12月16日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);
 ok(((await b.page.textContent('.meet').catch(() => '')) || '').includes('共通の休み'), '共通の休みの日は「一日あいています」');
-await b.page.click('.dcell[aria-label^="12月17日"]'); await wait(b.page, 400);
+await b.page.click('.dcell[aria-label^="12月17日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);
 const m17 = (await b.page.textContent('.meet').catch(() => '')) || '';
 ok(m17.includes('17:00〜22:00'), '夜勤（22:00〜翌7:00）の前の時間を計算: ' + m17.replace(/\s+/g, ' ').slice(0, 50));
-await b.page.click('.dcell[aria-label^="12月18日"]'); await wait(b.page, 400);
+await b.page.click('.dcell[aria-label^="12月18日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);
 const m18 = (await b.page.textContent('.meet').catch(() => '')) || '';
 ok(m18.includes('7:00〜24:00'), '夜勤明けの日は朝7時から: ' + m18.replace(/\s+/g, ' ').slice(0, 50));
 // 表示OFF
 await b.page.click('.member-chips .chip:has-text("あおい")'); await wait(b.page, 500);
-ok(!(await b.page.$$eval('.bar', (els) => els.some((e) => e.textContent.includes('早番')))), '表示をOFFにすると相手のシフトが消える');
+ok((await b.page.$$('.orow')).length === 0, '表示をOFFにすると相手のシフトが消える');
 ok((await b.page.$$('.dcell.co-off')).length === 0, 'OFFのときは共通の休みも出さない');
 await b.page.click('.member-chips .chip:has-text("あおい")'); await wait(b.page, 300);
 // 詳細：勤務先は出ない
-await b.page.click('.dcell[aria-label^="12月15日"]'); await wait(b.page, 400);
+await b.page.click('.dcell[aria-label^="12月15日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);
 await b.page.click('.day-panel .ev:has-text("早番")'); await wait(b.page, 600);
 const det = await b.page.textContent('.sheet');
 ok(det.includes('あおいさんの予定') && !det.includes('駅前店'), '詳細に持ち主の名前。勤務先は出ない');
@@ -107,19 +109,19 @@ console.log('■ 範囲の変更と停止（あおい）');
 await a.page.click('.page-head .share-btn'); await wait(a.page, 500);
 await a.page.click('.sheet .share-list button:has-text("変更")'); await wait(a.page, 400);
 await a.page.click('.sheet .opt:has-text("休日のみ")'); await wait(a.page, 200);
-await a.page.click('.sheet-f .btn.primary'); await wait(a.page, 1200);
+await a.page.click('.sheet-f .btn.primary'); await saved(a.page);
 ok((await a.page.textContent('.sheet .share-list')).includes('休日のみ'), '共有先ごとに公開範囲を変更できる');
 await b.page.reload({ waitUntil: 'networkidle' }); await wait(b.page, 1500);
 await tab(b.page, 1); await wait(b.page, 700);
-const bars2 = await b.page.$$eval('.bar', (els) => els.map((e) => e.textContent));
-ok(!bars2.some((t) => t.includes('早番') || t.includes('夜勤')) && bars2.some((t) => t.includes('休み')), '「休日のみ」に変えると、相手には休みだけが見える');
+const bars2 = await b.page.$$eval('.orow', (els) => els.map((e) => e.textContent));
+ok(!bars2.some((t) => t.includes('早') || t.includes('夜勤')) && bars2.some((t) => t.includes('休み')), '「休日のみ」に変えると、相手には休みだけが見える');
 await a.page.click('.sheet .share-list button:has-text("停止")'); await wait(a.page, 400);
-await a.page.click('.dialog button:has-text("停止する"), .sheet button:has-text("停止する")'); await wait(a.page, 1200);
-ok(!(await a.page.isVisible('.sheet .share-list')), '共有を停止できる');
+await a.page.click('.dialog button:has-text("停止する"), .sheet button:has-text("停止する")'); await saved(a.page);
+ok(await a.page.waitForSelector('.sheet .share-list', { state: 'hidden', timeout: 20000 }).then(() => true, () => false), '共有を停止できる');
 await b.page.reload({ waitUntil: 'networkidle' }); await wait(b.page, 1500);
 await tab(b.page, 1); await wait(b.page, 700);
 // 受信が終わるまで少しかかることがあるので、消えるまで待つ（最大8秒）
-const gone = await b.page.waitForFunction(() => ![...document.querySelectorAll('.bar')].some((e) => e.textContent.startsWith('あ')), null, { timeout: 8000 }).then(() => true, () => false);
+const gone = await b.page.waitForFunction(() => ![...document.querySelectorAll('.orow')].some((e) => e.textContent.startsWith('あ')), null, { timeout: 8000 }).then(() => true, () => false);
 ok(gone, '停止すると相手から見えなくなる');
 
 await a.ctx.close(); await b.ctx.close();

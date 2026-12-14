@@ -7,7 +7,7 @@ import {
   W, wxEnabled, homeCell, dayWx, hourly, hourAt, describe, fetchedLabel, isStale, locate, setManualRegion, clearRegion,
   searchPlace, loadCell, cellKey, eventGeo, mapUrl, inForecast, FORECAST_DAYS, refreshHome,
 } from '../lib/weather.js';
-import { todayLocal, parts, WD, dow } from '../../shared/dates.js';
+import { todayLocal, parts, WD, dow, addDays } from '../../shared/dates.js';
 
 const deg = (v) => (v == null ? '―' : `${Math.round(v)}°`);
 
@@ -112,6 +112,50 @@ export function DayWeather({ date }) {
     </div>
   );
 }
+
+// カレンダーの上：選んだ日の天気・最高/最低気温・降水確率（選んだ日の予報がなければ今日）。タップで時間ごとの予報
+export function WxStrip({ date }) {
+  const [open, setOpen] = useState(false);
+  if (!wxEnabled() || !W.region) return null;
+  const cell = homeCell();
+  const k = cellKey(W.region.lat, W.region.lon);
+  const today = todayLocal();
+  let day = date >= today ? date : today;
+  let w = dayWx(cell, day);
+  if (!w && day !== today) { day = today; w = dayWx(cell, today); }
+  if (!w) {
+    if (!cell && W.loading[k]) return <div class="wx-strip wx-row muted small">天気を読み込み中…</div>;
+    if (!cell && W.error[k]) return <button class="wx-strip wx-row muted small" onClick={() => refreshHome(true)}><Icon name="cloudoff" size={15} />天気を取得できませんでした・再読み込み</button>;
+    return null;
+  }
+  const d = describe(w.code);
+  const lab = day === today ? '今日' : day === addDays(today, 1) ? '明日' : weekdayLabel(day);
+  return (
+    <div class={'wx-box wx-strip' + (open ? ' open' : '')}>
+      <button class="wx-row" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${lab}の${W.region.name}の天気 ${d.label} 最高${deg(w.max)} 最低${deg(w.min)} 降水確率${w.pop ?? '―'}%`}>
+        <span class={'wd' + (day === today ? ' t' : '')}>{lab}</span>
+        <WxIcon code={w.code} size={20} />
+        <span class="lbl">{d.label}</span>
+        <span class="num tt"><b class="hi">{deg(w.max)}</b><span class="sl">/</span><b class="lo">{deg(w.min)}</b></span>
+        <span class="num pp"><Icon name="umbrella" size={13} />{w.pop ?? '―'}%</span>
+        <span class="where"><Icon name={W.region.mode === 'gps' ? 'locate' : 'pin'} size={12} />{W.region.name}</span>
+        <Icon name={open ? 'up' : 'down'} size={16} class="chev" />
+      </button>
+      {open && (
+        <div class="wx-more">
+          <Hours cell={cell} date={day} />
+          <StaleNote cell={cell} k={k} />
+          <Source cell={cell} onRegion={openRegion} />
+          <Attr />
+        </div>
+      )}
+      {!open && isStale(cell) && <StaleNote cell={cell} k={k} />}
+    </div>
+  );
+}
+
+// 天気を表示している画面の下に置く出典（天気を表示していないときは出さない）
+export function WxAttr() { return wxEnabled() && W.region ? <Attr /> : null; }
 
 // 天気を表示する場所には必ず出典（Open-Meteo）のリンクを置く
 export function Attr() {

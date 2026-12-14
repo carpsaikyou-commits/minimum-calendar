@@ -18,6 +18,9 @@ export const pal = (k) => PALETTE[k] || PALETTE.gray;
 // シフト記号などに使う淡い色（文字色 ink とのコントラスト 4:1 以上）
 const soft = (hex, a = 0.35) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + 255 * (1 - a)).toString(16).padStart(2, '0')).join('');
 const SOFT = {};
+// 月のカレンダーの予定の帯：目にやさしい淡い色（濃い文字で読む）
+const PASTEL = {};
+export const pastel = (hex) => PASTEL[hex] || (PASTEL[hex] = soft(hex, 0.3));
 export const colorVars = (k) => {
   const p = pal(k);
   return { '--c': p.c, '--cbg': p.bg, '--cink': p.ink, '--csoft': SOFT[p.c] || (SOFT[p.c] = soft(p.c)) };
@@ -145,5 +148,7 @@ export function normalizeSettings(s) {
   if (!Array.isArray(out.eventTemplates)) out.eventTemplates = [];
   if (!Array.isArray(out.confirmedMonths)) out.confirmedMonths = [];
   if (!out.labelMap || typeof out.labelMap !== 'object') out.labelMap = {};
+  // 共有されたシフトの呼び方：使ったことがなければ送らない（古い画面から保存しても消えないように）
+  if (out.shiftNames !== undefined && (!out.shiftNames || typeof out.shiftNames !== 'object')) delete out.shiftNames;
   return out;
 }

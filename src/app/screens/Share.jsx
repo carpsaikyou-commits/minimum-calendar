@@ -6,7 +6,7 @@ import { S, setUi, pull, toast, updateSettings, setDayMarks, groupById, peopleMa
 import { get, post, patch, del } from '../lib/api.js';
 import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Seg, Switch, Avatar, Chara, CHARA_OK, CHARA_WAVE, copyText } from '../ui.jsx';
 import { colorVars, GROUP_KINDS, kindOf, ROLES, COLOR_KEYS, pal } from '../lib/defaults.js';
-import { dayLabel, shortDay, dayTone, hm, fmtMin, isMine, monthWeeks } from '../lib/cal.js';
+import { dayLabel, shortDay, dayTone, hm, fmtMin, isMine, monthWeeks, evTitle } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, daysInMonth, WD, dow, pad, diffDays } from '../../shared/dates.js';
 import { holidayName } from '../../shared/holidays.js';
 import { newEvent } from './EventSheet.jsx';
@@ -374,7 +374,7 @@ function RosterSheet(props) {
                   const e = c.e;
                   if (e.busy) return <td><span class="sc busy">●</span></td>;
                   const off = e.meta && e.meta.isOff;
-                  return <td title={`${e.title} ${e.allDay ? '' : hm(e.start) + '〜' + hm(e.end)}`}><span class={'sc' + (off ? ' off' : '')} style={{ ...colorVars(e.meta && e.meta.color || 'blue'), ...(c.shared ? {} : { opacity: 0.45 }) }}>{(e.meta && e.meta.short) || e.title.slice(0, 1)}</span></td>;
+                  return <td title={`${evTitle(e)} ${e.allDay ? '' : hm(e.start) + '〜' + hm(e.end)}`}><span class={'sc' + (off ? ' off' : '')} style={{ ...colorVars(e.meta && e.meta.color || 'blue'), ...(c.shared ? {} : { opacity: 0.45 }) }}>{(e.meta && e.meta.short) || e.title.slice(0, 1)}</span></td>;
                 })}
               </tr>
             ))}

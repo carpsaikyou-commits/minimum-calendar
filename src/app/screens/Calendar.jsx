@@ -1,12 +1,12 @@
 // カレンダー（月・週）と、選んだ日の予定
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { CellWx, WeekWx, DayWeather } from './Weather.jsx';
+import { CellWx, WeekWx, WxStrip, WxAttr } from './Weather.jsx';
 import { Icon } from '../icons.jsx';
 import { S, setUi, toast, peopleMap, groupById, saveEvent, saveEvents, deleteEvents, newId, myId } from '../lib/store.js';
 import { post } from '../lib/api.js';
 import { Seg, Avatar, useLongPress, useMedia, openMenu, HScroll } from '../ui.jsx';
-import { colorVars, pal, kindOf, annivType } from '../lib/defaults.js';
-import { occurrencesIn, byDate, layoutWeek, monthWeeks, inScope, isMine, myShiftsMap, timeRange, dayLabel, dayTone, evColor, ownerOf, hm, annivSuffix, compareOcc } from '../lib/cal.js';
+import { colorVars, pal, pastel, kindOf, annivType } from '../lib/defaults.js';
+import { occurrencesIn, byDate, layoutWeek, monthWeeks, inScope, isMine, myShiftsMap, timeRange, dayLabel, dayTone, evColor, ownerOf, hm, annivSuffix, compareOcc, evTitle, shortTitle } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, weekStartOf, WD, dow, diffDays, toMin, nowJST, pad } from '../../shared/dates.js';
 import { holidayName } from '../../shared/holidays.js';
 import { newEvent, openEvent, eventMenu } from './EventSheet.jsx';
@@ -22,6 +22,14 @@ export function CalendarScreen() {
   const wide = useMedia('(min-width: 768px)');
   const [free, setFree] = useState(null); // {groupId, data, loading}
   const group = groupById(ui.scope);
+  // スマホ：ふだんは1か月を画面いっぱいに表示。日をタップすると、カレンダーを縮めて下にその日の予定を出す
+  const [open, setOpen] = useState(false);
+  const pick = (d) => {
+    if (wide) { setUi({ selected: d }); return; }
+    if (open && d === ui.selected) { setOpen(false); return; }
+    setUi({ selected: d });
+    setOpen(true);
+  };
 
   const goMonth = (n) => {
     const [ny, nm] = addMonths(y, m0, n);
@@ -64,7 +72,7 @@ export function CalendarScreen() {
     : <>{y}年<span>{m}月</span></>;
 
   return (
-    <div class="cal-layout">
+    <div class={'cal-layout' + (open && !wide ? ' open' : '')}>
       <div>
         <div class="cal-head">
           <button class="icon-btn" onClick={() => (ui.view === 'week' ? goWeek(-1) : goMonth(-1))} aria-label="前へ"><Icon name="left" /></button>
@@ -79,11 +87,12 @@ export function CalendarScreen() {
         </div>
         {group ? <MemberChips group={group} /> : ui.scope === 'all' && <SharedChips />}
         {free && <FreeLegend free={free} onClose={() => setFree(null)} />}
+        {ui.view === 'month' && <WxStrip date={ui.selected} />}
         {ui.view === 'week'
           ? <WeekView ws={ws} wide={wide} onSwipe={goWeek} />
-          : <MonthView y={y} m0={m0} ws={ws} wide={wide} free={free} onSwipe={goMonth} />}
+          : <MonthView y={y} m0={m0} ws={ws} wide={wide} free={free} onSwipe={goMonth} open={open && !wide} onPick={pick} />}
       </div>
-      <DayPanel date={ui.selected} free={free} />
+      <DayPanel date={ui.selected} free={free} onClose={open && !wide && ui.view === 'month' ? () => setOpen(false) : null} />
     </div>
   );
 }
@@ -141,25 +150,55 @@ function FreeLegend({ free, onClose }) {
 
 // ---------- 月表示 ----------
 const TWO_COL = '(min-width: 1024px), (min-width: 768px) and (orientation: landscape)';
-function useRowHeight(rows, wide) {
+function useRowHeight(rows, wide, open) {
   const ref = useRef();
-  const [h, setH] = useState(wide ? 100 : 76);
-  useLayoutEffect(() => {
-    const calc = () => {
-      if (!ref.current) return;
-      if (!wide) { setH(rows >= 6 ? 74 : 82); return; }
-      if (!window.matchMedia(TWO_COL).matches) { // タブレット縦：下に予定の一覧
-        setH(Math.max(90, Math.min(140, Math.floor((window.innerHeight * 0.58) / rows))));
-        return;
+  const [h, setH] = useState(wide ? 100 : 80);
+  const last = useRef({ w: 0, h: 0 });
+  const calc = () => {
+    const el = ref.current;
+    if (!el) return;
+    // 画面の高さは、向きや大きさが変わったときだけ取り直す（Safari のツールバーの出し入れで高さが揺れないように）
+    if (!last.current.h) last.current = { w: window.innerWidth, h: window.innerHeight };
+    const vh = last.current.h;
+    let v;
+    if (!wide) {
+      if (open) v = rows >= 6 ? 52 : 58; // 下にその日の予定を出しているとき
+      else {
+        // 1か月を、画面の下のメニューの手前までいっぱいに広げる
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        const tb = document.querySelector('.tabbar');
+        const r = tb && tb.getBoundingClientRect();
+        const limit = r && r.height > 0 ? vh - (window.innerHeight - r.top) - 8 : vh - 16;
+        v = Math.max(62, Math.min(140, Math.floor((limit - top) / rows)));
       }
-      const top = ref.current.getBoundingClientRect().top + window.scrollY;
-      const avail = window.innerHeight - Math.min(top, 220) - 36;
-      setH(Math.max(92, Math.min(150, Math.floor((avail - (rows - 1) * 3) / rows))));
+    } else if (!window.matchMedia(TWO_COL).matches) { // タブレット縦：下に予定の一覧
+      v = Math.max(90, Math.min(140, Math.floor((vh * 0.58) / rows)));
+    } else {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const avail = vh - Math.min(top, 220) - 30;
+      v = Math.max(92, Math.min(150, Math.floor(avail / rows)));
+    }
+    setH((p) => (p === v ? p : v));
+  };
+  useLayoutEffect(() => { calc(); });
+  useEffect(() => {
+    // Safari のツールバーの出し入れ（高さの小さな変化）では高さを変えない
+    const onResize = () => {
+      const w = window.innerWidth, hh = window.innerHeight;
+      if (w === last.current.w && Math.abs(hh - last.current.h) < 120) return;
+      last.current = { w, h: hh };
+      calc();
     };
-    calc();
-    window.addEventListener('resize', calc);
-    return () => window.removeEventListener('resize', calc);
-  }, [rows, wide]);
+    window.addEventListener('resize', onResize);
+    // 上にある天気・メンバーの表示が後から読み込まれて高さが変わったときや、文字の読み込み後にも合わせ直す
+    let ro = null, raf = 0;
+    if (window.ResizeObserver) {
+      ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(calc); });
+      ro.observe(document.body);
+    }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => calc()).catch(() => {});
+    return () => { window.removeEventListener('resize', onResize); if (ro) ro.disconnect(); cancelAnimationFrame(raf); };
+  }, [rows, wide, open]);
   return [ref, h];
 }
 
@@ -194,24 +233,29 @@ function useSwipe(onSwipe) {
   return { handlers, style, anim };
 }
 
-function MonthView({ y, m0, ws, wide, free, onSwipe }) {
+function MonthView({ y, m0, ws, wide, free, onSwipe, open, onPick }) {
   const weeks = useMemo(() => monthWeeks(y, m0, ws), [y, m0, ws]);
   const from = weeks[0][0], to = weeks[weeks.length - 1][6];
   const occs = occurrencesIn(addDays(from, -1), to);
-  const [ref, rowH] = useRowHeight(weeks.length, wide);
-  const laneH = wide ? 19 : 17;
-  const maxLanes = Math.max(1, Math.floor((rowH - 24) / laneH));
+  const [ref, rowH] = useRowHeight(weeks.length, wide, open);
+  const laneH = wide ? 20 : open ? 15 : 18;
+  const headH = wide ? 24 : open ? 19 : 21;
+  const othH = wide ? 18 : open ? 12 : 14; // 相手の予定・シフトの小さな行
   const today = todayLocal();
   const sel = S.ui.selected;
   const shifts = myShiftsMap(from, to);
-  const annivs = new Map();
-  for (const o of occs) if (o.ev.kind === 'anniv') annivs.set(o.date, o.ev);
+  // 祝日は、その日のいちばん上に予定と同じ形で表示
+  const hols = useMemo(() => weeks.flat().map((d) => { const h = holidayName(d); return h ? { key: 'hol:' + d, date: d, endDate: d, ev: { id: 'hol:' + d, kind: 'holiday', title: h, allDay: true, date: d, endDate: d } } : null; }).filter(Boolean), [weeks]);
+  const all = hols.length ? [...hols, ...occs] : occs;
   const { handlers, style, anim } = useSwipe(onSwipe);
   const fdays = free && free.data ? new Map(free.data.days.map((d) => [d.date, d])) : null;
   const people = peopleMap();
-  const skip = (o) => o.ev.kind === 'anniv' || (o.ev.kind === 'shift' && isMine(o.ev));
+  // 自分の予定は帯で大きく。自分のシフトは日付の横に記号で、相手の予定・シフトは日付の下に小さく（頭文字＋略した名前）
+  const others = (o) => !isMine(o.ev) && o.ev.kind !== 'holiday' && o.ev.kind !== 'anniv';
+  const skip = (o) => (o.ev.kind === 'shift' && isMine(o.ev)) || others(o);
+  const oth = othersByDay(weeks, occs, people);
   const owners = S.me ? sharedOwners() : [];
-  const col = (c, span = 1) => `left:calc((100% - 18px) / 7 * ${c} + ${3 * c}px + 2px);width:calc((100% - 18px) / 7 * ${span} + ${3 * (span - 1)}px - 4px)`;
+  const col = (c, span = 1) => `left:calc(100% / 7 * ${c} + 2px);width:calc(100% / 7 * ${span} - 4px)`;
   const cm = m0 + 1;
 
   return (
@@ -219,10 +263,12 @@ function MonthView({ y, m0, ws, wide, free, onSwipe }) {
       <div class="wk-head">
         {[0, 1, 2, 3, 4, 5, 6].map((i) => { const w = (i + ws) % 7; return <div class={w === 0 ? 'sun' : w === 6 ? 'sat' : ''}>{WD[w]}</div>; })}
       </div>
-      <div class="month-wrap" ref={ref} {...handlers}>
+      <div class={'month-wrap' + (open ? ' compact' : '')} ref={ref} {...handlers}>
         <div class={'month' + (anim ? ' slide ' + anim : '')} style={style}>
           {weeks.map((week) => {
-            const lay = layoutWeek(week, occs, maxLanes, { skip });
+            const oRows = Math.max(0, ...week.map((d) => Math.min(2, (oth.get(d) || []).length)));
+            const maxLanes = Math.max(1, Math.floor((rowH - headH - oRows * othH - 2) / laneH));
+            const lay = layoutWeek(week, all, maxLanes, { skip, noMoreLane: open });
             return (
               <div class="wrow" style={`--row-h:${rowH}px`}>
                 {week.map((d) => {
@@ -233,20 +279,29 @@ function MonthView({ y, m0, ws, wide, free, onSwipe }) {
                   const showShift = sh && inScope(sh);
                   const fd = fdays && fdays.get(d);
                   const fcls = fd ? ' fv-' + fd.level : '';
-                  const an = annivs.get(d);
                   const co = owners.length && !fd ? commonOffWith(d, from, to, owners, today) : [];
+                  const ol = !fd && oth.get(d);
                   return (
                     <button class={`dcell ${tone}${mm !== cm ? ' out' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}${fcls}${co.length ? ' co-off' : ''}`}
-                      onClick={() => setUi({ selected: d })} onDblClick={() => newEvent({ date: d })}
+                      onClick={() => onPick(d)} onDblClick={wide ? () => newEvent({ date: d }) : undefined}
                       aria-label={`${dayLabel(d)}${hol ? ' ' + hol : ''}${co.length ? ' 共通の休み' : ''}`} aria-pressed={d === sel}>
                       <div class="dh">
                         <span class="dn">{dd}</span>
                         <CellWx date={d} />
                         {co.length > 0 && <span class="co" title="共通の休み"><Icon name="heart" size={10} stroke={2.4} /></span>}
-                        {an && <span class="ann" title={an.title}><Icon name={annivType(an.meta && an.meta.annivType).icon} size={11} stroke={2.2} /></span>}
-                        {hol ? <span class="hol">{hol}</span> : <span class="sp" />}
-                        {showShift && <span class={'schip' + (sh.meta && sh.meta.isOff ? ' off' : '')} style={colorVars(sh.meta && sh.meta.color || 'blue')}>{(sh.meta && sh.meta.short) || sh.title.slice(0, 1)}</span>}
+                        <span class="sp" />
+                        {showShift && <span class={'schip' + (sh.meta && sh.meta.isOff ? ' off' : '')} style={colorVars(sh.meta && sh.meta.color || 'blue')} title={sh.title}>{(sh.meta && sh.meta.short) || sh.title.slice(0, 1)}</span>}
                       </div>
+                      {ol && ol.length > 0 && (
+                        <div class={'oth' + (co.length ? ' with-co' : '')}>
+                          {ol.slice(0, 2).map((r) => (
+                            <div class="orow" title={`${r.p.name}さん：${r.full}`}>
+                              <i class="oi" style={`--ob:${pastel(pal(r.p.color).c)};--oc:${pal(r.p.color).ink}`}>{(r.p.name || '?').slice(0, 1)}</i>
+                              <span class="ot">{r.parts.map((t, i) => <span class={t.shift ? 'os' : ''}>{i ? ' ' : ''}{t.text}</span>)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {fd && free.data.members.length <= 8 && (
                         <div class="fv-badge">
                           {free.data.members.map((mb) => {
@@ -260,10 +315,13 @@ function MonthView({ y, m0, ws, wide, free, onSwipe }) {
                   );
                 })}
                 {!free && (
-                  <div class="bars">
-                    {lay.bars.map((b) => <MonthBar b={b} style={`${col(b.col, b.span)};top:${b.lane * laneH}px`} wide={wide} people={people} />)}
-                    {lay.more.map((n, c) => n > 0 && (
-                      <div class="more" style={`${col(c)};top:${(maxLanes - 1) * laneH}px`}>ほか{n}件</div>
+                  <div class="bars" style={`top:${headH}px`}>
+                    {lay.bars.map((b) => b.o.ev.kind === 'holiday'
+                      ? <div class="bar hol" style={`${col(b.col, b.span)};top:${b.lane * laneH}px`} role="button" onClick={(e) => { e.stopPropagation(); onPick(b.o.date); }}>{b.o.ev.title}</div>
+                      : <MonthBar b={b} style={`${col(b.col, b.span)};top:${b.lane * laneH}px`} wide={wide} people={people} onPick={onPick} />)}
+                    {lay.more.map((n, c) => n > 0 && (open
+                      ? <div class="more corner" style={`left:calc(100% / 7 * ${c + 1} - 22px);bottom:${oRows * othH + 1}px`} role="button" onClick={(e) => { e.stopPropagation(); onPick(week[c]); }}>+{n}</div>
+                      : <div class="more" style={`${col(c)};top:${(maxLanes - 1) * laneH}px`} role="button" onClick={(e) => { e.stopPropagation(); onPick(week[c]); }}>+{n}件</div>
                     ))}
                   </div>
                 )}
@@ -276,22 +334,50 @@ function MonthView({ y, m0, ws, wide, free, onSwipe }) {
   );
 }
 
-function MonthBar({ b, style, wide, people }) {
+// 相手の予定・シフト：日ごと・人ごとに1行（頭文字＋シフトの略した名前＋予定の名前）
+function othersByDay(weeks, occs, people) {
+  const m = new Map();
+  const days = weeks.flat();
+  const first = days[0], last = days[days.length - 1];
+  const list = occs.filter((o) => !isMine(o.ev) && o.ev.kind !== 'anniv' && o.endDate >= first && o.date <= last).slice().sort(compareOcc);
+  for (const o of list) {
+    // 夜勤など翌朝に終わる予定は開始日だけ
+    const end = !o.ev.allDay && o.endDate > o.date && diffDays(o.date, o.endDate) === 1 && toMin(o.ev.end) <= toMin(o.ev.start) ? o.date : o.endDate;
+    for (let d = o.date < first ? first : o.date; d <= end && d <= last; d = addDays(d, 1)) {
+      let rows = m.get(d);
+      if (!rows) m.set(d, (rows = []));
+      let r = rows.find((x) => x.id === o.ev.owner);
+      if (!r) {
+        const p = people.get(o.ev.owner) || ownerOf(o.ev);
+        rows.push((r = { id: o.ev.owner, p, parts: [], full: '' }));
+      }
+      const shift = o.ev.kind === 'shift';
+      const t = { text: shortTitle(o.ev), shift };
+      if (shift) r.parts.unshift(t); else r.parts.push(t);
+      r.full = r.parts.map((x) => x.text).join('・');
+    }
+  }
+  return m;
+}
+
+function MonthBar({ b, style, wide, people, onPick }) {
   const ev = b.o.ev;
   const c = evColor(ev);
   const timed = !ev.allDay && b.span === 1 && !b.contL && !b.contR;
   const owner = !isMine(ev) ? people.get(ev.owner) : null;
+  const anniv = ev.kind === 'anniv';
   const lp = useLongPress(() => eventMenu(ev, b.o.date), (e) => {
     e.stopPropagation();
     if (wide) openEvent(ev, b.o.date);
-    else setUi({ selected: b.o.date < S.ui.selected && b.o.endDate >= S.ui.selected ? S.ui.selected : b.o.date });
+    else onPick(b.o.date < S.ui.selected && b.o.endDate >= S.ui.selected ? S.ui.selected : b.o.date);
   });
-  const label = ev.busy ? '予定あり' : ev.title;
+  const label = evTitle(ev);
   return (
-    <div class={'bar' + (timed ? ' timed' : '') + (ev.busy ? ' busy' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
-      style={`${style};--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`} {...lp} title={`${label} ${timeRange(ev, null, b.o.date)}`} role="button">
-      {owner && <i class="od" style={`--oc:${pal(owner.color).c}`} aria-label={`${owner.name}さんの予定`}>{(owner.name || '?').slice(0, 1)}</i>}
-      {wide && timed ? <span class="num" style="color:var(--muted);margin-right:3px">{hm(ev.start)}</span> : null}
+    <div class={'bar' + (ev.busy ? ' busy' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
+      style={`${style};--c:${c.c};--cp:${pastel(c.c)}`} {...lp} title={`${label} ${timeRange(ev, null, b.o.date)}`} role="button">
+      {owner && <i class="od" style={`--oc:${pal(owner.color).ink}`} aria-label={`${owner.name}さんの予定`}>{(owner.name || '?').slice(0, 1)}</i>}
+      {anniv && <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={10} stroke={2.4} class="ai" />}
+      {wide && timed ? <span class="tm num">{hm(ev.start)}</span> : null}
       {label}
     </div>
   );
@@ -376,8 +462,8 @@ function WeekView({ ws, wide, onSwipe }) {
             const c = evColor(b.o.ev);
             return (
               <div class={'bar' + (b.o.ev.busy ? ' busy' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')} role="button"
-                style={`left:calc(100% / 7 * ${b.col} + 2px);width:calc(100% / 7 * ${b.span} - 4px);top:${3 + b.lane * 18}px;--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`}
-                onClick={() => openEvent(b.o.ev, b.o.date)}>{b.o.ev.busy ? '予定あり' : b.o.ev.title}</div>
+                style={`left:calc(100% / 7 * ${b.col} + 2px);width:calc(100% / 7 * ${b.span} - 4px);top:${3 + b.lane * 18}px;--c:${c.c};--cp:${pastel(c.c)}`}
+                onClick={() => openEvent(b.o.ev, b.o.date)}>{evTitle(b.o.ev)}</div>
             );
           })}
         </div>
@@ -407,14 +493,14 @@ function WeekEvent({ it, d, people }) {
   return (
     <div class={'wv-ev' + (ev.busy ? ' busy' : '')} role="button" {...lp}
       style={`top:${(it.s / 60) * HOUR + 1}px;height:${Math.max(20, ((it.e - it.s) / 60) * HOUR - 2)}px;left:calc(${(100 / n) * it.ci}% + 1px);width:calc(${100 / n}% - 2px);--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`}>
-      <b>{owner ? `${owner.name}：` : ''}{ev.busy ? '予定あり' : ev.title}</b>
+      <b>{owner ? `${owner.name}：` : ''}{evTitle(ev)}</b>
       {it.e - it.s >= 45 && <span class="num wt-t">{timeRange(ev, d, it.o.date)}</span>}
     </div>
   );
 }
 
 // ---------- 選んだ日の予定 ----------
-export function DayPanel({ date, free }) {
+export function DayPanel({ date, free, onClose }) {
   const occ = occurrencesIn(addDays(date, -1), date);
   const list = (byDate(occ).get(date) || []).slice().sort(compareOcc);
   const hol = holidayName(date);
@@ -435,8 +521,8 @@ export function DayPanel({ date, free }) {
         {hol && <span class="hol">{hol}</span>}
         <div class="grow" />
         <button class="btn xs line" onClick={() => newEvent({ date })}><Icon name="plus" size={14} />予定</button>
+        {onClose && <button class="icon-btn dp-close" onClick={onClose} aria-label="カレンダーを大きく表示"><Icon name="x" size={18} /></button>}
       </div>
-      <DayWeather date={date} />
       {date >= today && <MeetTimes date={date} />}
       {showQuick && (
         <HScroll outer="quick-o" class="quick" role="group" aria-label="シフトをワンタップで登録">
@@ -475,6 +561,7 @@ export function DayPanel({ date, free }) {
           <div><button class="btn sm line" onClick={() => newEvent({ date })}><Icon name="plus" size={15} />予定を追加</button></div>
         </div>
       )}
+      <WxAttr />
     </section>
   );
 }
@@ -528,7 +615,7 @@ export function EvRow({ o, date, people, showDate }) {
         {isAnniv ? <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={20} class="" /> : ev.allDay || (date && o.date < date && o.endDate > date) ? '終日' : <>{hm(o.date < (date || o.date) ? '00:00' : ev.start)}<small>{o.endDate > (date || o.date) ? '翌日へ' : hm(ev.end)}</small></>}
       </span>
       <span class="bd">
-        <div class="tt">{ev.busy ? '予定あり' : ev.title}{isAnniv && annivSuffix(ev, year) ? `（${annivSuffix(ev, year)}）` : ''}</div>
+        <div class="tt">{evTitle(ev)}{isAnniv && annivSuffix(ev, year) ? `（${annivSuffix(ev, year)}）` : ''}</div>
         <div class="mt">
           {ev.kind === 'shift' && !ev.allDay && o.endDate > o.date && <span>{timeRange(ev, date, o.date)}</span>}
           {ev.loc && <span><Icon name="pin" size={12} />{ev.loc}</span>}

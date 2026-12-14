@@ -116,7 +116,7 @@ try {
   const nb = bars.filter((b) => b.t.includes('夜のドライブ'));
   ok(nb.length === 1 && nb[0].w < 80, '翌朝までの予定は開始日だけに表示');
   await page.screenshot({ path: `${OUT}/03-month.png` });
-  await page.click('.dcell[aria-label^="2月11日"]');
+  await page.click('.dcell[aria-label^="2月11日"]', { position: { x: 12, y: 8 } });
   await page.waitForTimeout(500);
   const mid = await page.locator('.day-panel .ev:has-text("出張")').first().textContent().catch(() => '');
   ok(/出張/.test(mid), `途中の日（2/11）にも出張が出る：${mid.replace(/\s+/g, ' ').slice(0, 40)}`);

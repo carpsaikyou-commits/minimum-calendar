@@ -7,6 +7,28 @@ import { pal } from './defaults.js';
 
 export const isMine = (ev) => ev.owner === myId() || ev.owner === 'local' || !ev.owner;
 
+// 共有されたシフトの呼び方：相手のデータはそのままで、見る人が自分の画面用に決めた名前で表示する
+// 例）相手の画面では「A番」、自分の画面では「早番」
+export const shiftCode = (ev) => (ev && ev.meta && ev.meta.short) || '';
+export function shiftAlias(ev) {
+  if (!ev || ev.kind !== 'shift' || ev.busy || isMine(ev)) return '';
+  const m = S.settings.shiftNames && S.settings.shiftNames[ev.owner];
+  const c = shiftCode(ev);
+  return (m && c && m[c]) || '';
+}
+// 画面に出す予定の名前（内容を共有されていない予定は「予定あり」）
+export const evTitle = (ev) => (ev.busy ? '予定あり' : shiftAlias(ev) || ev.title || '');
+// 月のカレンダーで相手のシフトを小さく出すときの略した名前（早番→早、Hシフト→H、A番→A、希望休→希休、有給→有給）
+export function abbrName(name) {
+  const n = String(name || '').trim();
+  if (!n) return '';
+  const b = n.replace(/(シフト|勤務|番)$/, '') || n;
+  if (b.length <= 2) return b;
+  if (/休$/.test(b)) return b[0] + '休';
+  return b.slice(0, 2);
+}
+export const shortTitle = (ev) => (ev.busy ? '予定' : ev.kind === 'shift' ? abbrName(evTitle(ev)) : evTitle(ev));
+
 // 表示中のカレンダー（すべて／自分／グループ）に含まれるか
 export function inScope(ev, scope = S.ui.scope, hide = S.ui.hideMembers) {
   if (ev.src === 'icsub' || ev.src === 'google') {
@@ -103,7 +125,7 @@ export function monthWeeks(y, m0, ws = 0) {
 }
 
 // 1週間分の帯（複数日にまたがる予定を横につなげる）
-export function layoutWeek(week, occs, maxLanes, { skip } = {}) {
+export function layoutWeek(week, occs, maxLanes, { skip, noMoreLane } = {}) {
   const ws = week[0], we = week[6];
   const segs = [];
   const seen = new Set();
@@ -134,8 +156,8 @@ export function layoutWeek(week, occs, maxLanes, { skip } = {}) {
     if (lane < maxLanes) placed.push({ ...sg, lane });
     else for (let c = sg.col; c < sg.col + sg.span; c++) hidden[c]++;
   }
-  // 「ほか◯件」を出す日は、最後のレーンを件数表示に使う
-  if (hidden.some((n) => n > 0) && maxLanes > 0) {
+  // 「ほか◯件」を出す日は、最後のレーンを件数表示に使う（noMoreLane のときは件数だけ返す）
+  if (hidden.some((n) => n > 0) && maxLanes > 0 && !noMoreLane) {
     const out = [];
     const extra = new Array(7).fill(0);
     for (const p of placed) {

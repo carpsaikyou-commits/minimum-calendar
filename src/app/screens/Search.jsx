@@ -4,7 +4,7 @@ import { Icon } from '../icons.jsx';
 import { S, categoryOf } from '../lib/store.js';
 import { Sheet, openSheet, closeSheet, HScroll } from '../ui.jsx';
 import { colorVars, pal } from '../lib/defaults.js';
-import { dayLabel, timeRange, dayTone, ownerOf, isMine } from '../lib/cal.js';
+import { dayLabel, timeRange, dayTone, ownerOf, isMine, evTitle, shiftAlias } from '../lib/cal.js';
 import { todayLocal, addDays, parts } from '../../shared/dates.js';
 import { occurrences, rruleLabel } from '../../shared/recur.js';
 import { openEvent } from './EventSheet.jsx';
@@ -22,7 +22,7 @@ export function searchEvents(q, cat, events = Object.values(S.events), today = t
     if (ev.busy || ev.deleted) continue;
     if (cat && ev.cat !== cat) continue;
     const c = categoryOf(ev);
-    const hay = fold([ev.title, ev.memo, ev.loc, c && c.name, ev.meta && ev.meta.meet].join(' '));
+    const hay = fold([ev.title, shiftAlias(ev), ev.memo, ev.loc, c && c.name, ev.meta && ev.meta.meet].join(' '));
     if (!words.every((w) => hay.includes(w))) continue;
     // 繰り返しの予定は、今日以降でいちばん近い日
     let date = ev.date;
@@ -80,7 +80,7 @@ function SearchSheet(props) {
                   <button class={'search-item' + (r.past ? ' past' : '')} onClick={() => { closeSheet(); setTimeout(() => openEvent(r.ev, r.date), 230); }}>
                     <span class="bar" style={{ background: p.c }} />
                     <span class="grow">
-                      <span class="ttl">{hl(r.ev.title)}</span>
+                      <span class="ttl">{hl(evTitle(r.ev))}</span>
                       <span class="sub"><span class={dayTone(r.date)}>{dayLabel(r.date)}</span>{parts(r.date)[0] !== parts(todayLocal())[0] ? `・${parts(r.date)[0]}年` : ''}・{timeRange(r.ev, null, r.date)}{r.ev.rrule ? `・${rruleLabel(r.ev.rrule)}` : ''}</span>
                       {(r.ev.loc || owner) && <span class="sub">{r.ev.loc ? <>{hl(r.ev.loc)}</> : null}{r.ev.loc && owner ? '・' : ''}{owner ? `${owner.name}さん` : ''}</span>}
                       {r.ev.memo && q.trim() && fold(r.ev.memo).includes(fold(q.trim().split(/[\s　]+/)[0])) && <span class="sub memo">{hl(r.ev.memo.replace(/\s+/g, ' ').slice(0, 80))}</span>}
