@@ -183,8 +183,10 @@ export function runUndo() {
 let settingsDirty = false;
 let settingsTimer = null;
 export function updateSettings(patch) {
+  // prefs は一部だけを変える（ほかの表示設定を消さない）
+  const prevPrefs = S.settings.prefs || {};
   S.settings = { ...S.settings, ...patch };
-  if (patch.prefs) S.settings.prefs = { ...S.settings.prefs, ...patch.prefs };
+  if (patch.prefs) S.settings.prefs = { ...prevPrefs, ...patch.prefs };
   persist();
   emit();
   if (!S.me) return;
