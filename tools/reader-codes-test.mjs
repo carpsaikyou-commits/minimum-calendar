@@ -67,8 +67,10 @@ const readText = async () => {
 };
 
 try {
-  await page.goto(BASE + '/');
+  // ログインの確認（/api/me）が終わってから操作する（遠いサーバーだと少し時間がかかる）
+  await Promise.all([page.waitForResponse((r) => r.url().includes('/api/me') && r.status() === 200), page.goto(BASE + '/')]);
   await page.waitForSelector('.fab');
+  await page.waitForTimeout(500);
   await page.click('nav >> text=シフト');
   await page.waitForSelector('.shift-grid');
 

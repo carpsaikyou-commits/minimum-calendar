@@ -112,8 +112,8 @@ export function layoutWeek(week, occs, maxLanes, { skip } = {}) {
     if (skip && skip(o)) continue;
     if (seen.has(o.key)) continue;
     seen.add(o.key);
-    // 夜勤など日付をまたぐ時間指定の予定は開始日にだけ表示
-    const end = !o.ev.allDay && o.endDate > o.date && diffDays(o.date, o.endDate) === 1 ? o.date : o.endDate;
+    // 夜勤など翌日の朝に終わる時間指定の予定は開始日にだけ表示（旅行など2日以上にわたる予定は帯でつなげる）
+    const end = !o.ev.allDay && o.endDate > o.date && diffDays(o.date, o.endDate) === 1 && toMin(o.ev.end) <= toMin(o.ev.start) ? o.date : o.endDate;
     const s = o.date < ws ? ws : o.date;
     const e = end > we ? we : end;
     segs.push({ o, col: diffDays(ws, s), span: diffDays(s, e) + 1, contL: o.date < ws, contR: end > we });
@@ -153,14 +153,16 @@ export function layoutWeek(week, occs, maxLanes, { skip } = {}) {
 
 // ---------- 表示用の文字 ----------
 export const hm = (t) => (t ? `${Number(t.slice(0, 2))}:${t.slice(3, 5)}` : '');
-export function timeRange(ev, onDate) {
-  if (ev.allDay) {
-    if (ev.endDate && ev.endDate > ev.date) return `終日（${Number(parts(ev.endDate)[1])}/${parts(ev.endDate)[2]}まで）`;
-    return '終日';
-  }
-  const over = ev.endDate && ev.endDate > ev.date;
-  if (onDate && over && onDate > ev.date) return `〜${hm(ev.end)}`;
-  return `${hm(ev.start)}〜${over ? '翌' : ''}${hm(ev.end)}`;
+// onDate：表示している日（途中の日・最後の日の表示に使う）／occStart：繰り返しの予定のときの、その回の開始日
+export function timeRange(ev, onDate, occStart) {
+  const span = ev.endDate && ev.endDate > ev.date ? diffDays(ev.date, ev.endDate) : 0;
+  const start = occStart || ev.date, endD = addDays(start, span);
+  const md = (d) => `${Number(parts(d)[1])}/${Number(parts(d)[2])}`;
+  if (ev.allDay) return span ? `終日（${md(endD)}まで）` : '終日';
+  // 日付をまたぐ予定：途中の日は「終日」、最後の日は「〜終わりの時刻」
+  if (onDate && span && onDate > start) return onDate < endD ? '終日' : `〜${hm(ev.end)}`;
+  if (span > 1 || (span === 1 && ev.end > ev.start)) return `${hm(ev.start)}〜${md(endD)} ${hm(ev.end)}`;
+  return `${hm(ev.start)}〜${span ? '翌' : ''}${hm(ev.end)}`;
 }
 export const dayLabel = (d) => {
   const [, m, dd] = parts(d);

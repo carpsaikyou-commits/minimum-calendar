@@ -28,7 +28,7 @@ export function searchEvents(q, cat, events = Object.values(S.events), today = t
     let date = ev.date;
     if (ev.rrule) {
       const occ = occurrences(ev, today, addDays(today, 400));
-      date = occ.length ? occ[0] : ev.date;
+      date = occ.length ? occ[0].date : ev.date;
     }
     out.push({ ev, date });
   }
@@ -81,7 +81,7 @@ function SearchSheet(props) {
                     <span class="bar" style={{ background: p.c }} />
                     <span class="grow">
                       <span class="ttl">{hl(r.ev.title)}</span>
-                      <span class="sub"><span class={dayTone(r.date)}>{dayLabel(r.date)}</span>{parts(r.date)[0] !== parts(todayLocal())[0] ? `・${parts(r.date)[0]}年` : ''}・{timeRange(r.ev, r.date)}{r.ev.rrule ? `・${rruleLabel(r.ev.rrule)}` : ''}</span>
+                      <span class="sub"><span class={dayTone(r.date)}>{dayLabel(r.date)}</span>{parts(r.date)[0] !== parts(todayLocal())[0] ? `・${parts(r.date)[0]}年` : ''}・{timeRange(r.ev, null, r.date)}{r.ev.rrule ? `・${rruleLabel(r.ev.rrule)}` : ''}</span>
                       {(r.ev.loc || owner) && <span class="sub">{r.ev.loc ? <>{hl(r.ev.loc)}</> : null}{r.ev.loc && owner ? '・' : ''}{owner ? `${owner.name}さん` : ''}</span>}
                       {r.ev.memo && q.trim() && fold(r.ev.memo).includes(fold(q.trim().split(/[\s　]+/)[0])) && <span class="sub memo">{hl(r.ev.memo.replace(/\s+/g, ' ').slice(0, 80))}</span>}
                     </span>

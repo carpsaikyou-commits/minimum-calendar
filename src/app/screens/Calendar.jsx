@@ -289,7 +289,7 @@ function MonthBar({ b, style, wide, people }) {
   const label = ev.busy ? '予定あり' : ev.title;
   return (
     <div class={'bar' + (timed ? ' timed' : '') + (ev.busy ? ' busy' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
-      style={`${style};--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`} {...lp} title={`${label} ${timeRange(ev)}`} role="button">
+      style={`${style};--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`} {...lp} title={`${label} ${timeRange(ev, null, b.o.date)}`} role="button">
       {owner && <i class="od" style={`--oc:${pal(owner.color).c}`} aria-label={`${owner.name}さんの予定`}>{(owner.name || '?').slice(0, 1)}</i>}
       {wide && timed ? <span class="num" style="color:var(--muted);margin-right:3px">{hm(ev.start)}</span> : null}
       {label}
@@ -408,7 +408,7 @@ function WeekEvent({ it, d, people }) {
     <div class={'wv-ev' + (ev.busy ? ' busy' : '')} role="button" {...lp}
       style={`top:${(it.s / 60) * HOUR + 1}px;height:${Math.max(20, ((it.e - it.s) / 60) * HOUR - 2)}px;left:calc(${(100 / n) * it.ci}% + 1px);width:calc(${100 / n}% - 2px);--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`}>
       <b>{owner ? `${owner.name}：` : ''}{ev.busy ? '予定あり' : ev.title}</b>
-      {it.e - it.s >= 45 && <span class="num wt-t">{timeRange(ev, d)}</span>}
+      {it.e - it.s >= 45 && <span class="num wt-t">{timeRange(ev, d, it.o.date)}</span>}
     </div>
   );
 }
@@ -525,12 +525,12 @@ export function EvRow({ o, date, people, showDate }) {
     <button class={'ev' + (ev.busy ? ' busy' : '') + (isAnniv ? ' anniv' : '') + (ev._pending ? ' pend' : '')} style={`--c:${c.c}`} {...lp}>
       <span class="stripe" />
       <span class="tm">
-        {isAnniv ? <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={20} class="" /> : ev.allDay ? '終日' : <>{hm(o.date < (date || o.date) ? '00:00' : ev.start)}<small>{o.endDate > (date || o.date) ? '翌日へ' : hm(ev.end)}</small></>}
+        {isAnniv ? <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={20} class="" /> : ev.allDay || (date && o.date < date && o.endDate > date) ? '終日' : <>{hm(o.date < (date || o.date) ? '00:00' : ev.start)}<small>{o.endDate > (date || o.date) ? '翌日へ' : hm(ev.end)}</small></>}
       </span>
       <span class="bd">
         <div class="tt">{ev.busy ? '予定あり' : ev.title}{isAnniv && annivSuffix(ev, year) ? `（${annivSuffix(ev, year)}）` : ''}</div>
         <div class="mt">
-          {ev.kind === 'shift' && !ev.allDay && o.endDate > o.date && <span>{timeRange(ev, date)}</span>}
+          {ev.kind === 'shift' && !ev.allDay && o.endDate > o.date && <span>{timeRange(ev, date, o.date)}</span>}
           {ev.loc && <span><Icon name="pin" size={12} />{ev.loc}</span>}
           {ev.rrule && !isAnniv && <span><Icon name="repeat" size={12} /></span>}
           {via && via.length > 0 && <span><Icon name="users" size={12} />{via.map((g) => g.name + ((ev.busyGroups || []).includes(g.id) ? '（予定ありのみ）' : '')).join('・')}</span>}

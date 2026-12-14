@@ -4,7 +4,7 @@ import { Icon } from '../icons.jsx';
 import { S, saveEvent, saveEvents, deleteEvents, newId, myId, peopleMap, toast, updateSettings, categoryOf, groupById } from '../lib/store.js';
 import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Seg, CHARA_OK, HScroll } from '../ui.jsx';
 import { colorVars, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, notifyLabel, REPEATS, repeatId, ANNIV_TYPES, annivType, pal, brkLabel } from '../lib/defaults.js';
-import { isMine, timeRange, dayLabel, hm, ownerOf, nextAnniv, shiftMinutes, minutesLabel } from '../lib/cal.js';
+import { isMine, timeRange, dayLabel, shortDay, hm, ownerOf, nextAnniv, shiftMinutes, minutesLabel } from '../lib/cal.js';
 import { addDays, todayLocal, toMin, fromMin, diffDays, parts, isDate } from '../../shared/dates.js';
 import { rruleLabel } from '../../shared/recur.js';
 import { EventWeather, MapLink } from './Weather.jsx';
@@ -170,6 +170,15 @@ export function EventEditor(props) {
     const span = diffDays(ev.date, ev.endDate || ev.date);
     set({ date: d, endDate: addDays(d, Math.max(0, span)) });
   };
+  // 終了日：開始日より前にはしない。長すぎる期間（1年超）はサーバーと同じく受け付けない
+  const setEndDate = (d) => {
+    if (!isDate(d)) return;
+    const e = d < ev.date ? ev.date : diffDays(ev.date, d) > 366 ? addDays(ev.date, 366) : d;
+    set({ endDate: e });
+  };
+  const showEnd = !isAnniv && (!isShift || ev.allDay);
+  const canAllDay = !isAnniv && !isShift;
+  const span = ev.endDate && ev.endDate > ev.date ? diffDays(ev.date, ev.endDate) : 0;
   const setStart = (t) => {
     if (!t) return;
     // 終了時刻は長さを保ったまま動かす
@@ -293,14 +302,20 @@ export function EventEditor(props) {
       ) : null}
       {err && <div class="err">{err}</div>}
 
-      {/* 日時 */}
+      {/* 日時（開始日〜終了日：旅行などは日付をまたいで登録できる） */}
       <div class="row" style="margin-bottom:10px">
-        <label class="grow">
-          <span class="sr">日付</span>
-          <input type="date" class="input" value={ev.date} onInput={(e) => setDate(e.currentTarget.value)} />
+        <label class="grow" style="min-width:0">
+          <span class="sr">{showEnd ? '開始日' : '日付'}</span>
+          <input type="date" class="input" value={ev.date} onInput={(e) => setDate(e.currentTarget.value)} aria-label={showEnd ? '開始日' : '日付'} />
         </label>
-        {!isAnniv && !isShift && (
-          <label class="row" style="gap:8px;font-size:.88rem;font-weight:700;color:var(--ink2)">終日<Switch checked={ev.allDay} onChange={(v) => set({ allDay: v })} label="終日" /></label>
+        {showEnd && (
+          <>
+            <span class="muted">〜</span>
+            <label class="grow" style="min-width:0">
+              <span class="sr">終了日</span>
+              <input type="date" class="input" value={ev.endDate || ev.date} min={ev.date} onInput={(e) => setEndDate(e.currentTarget.value)} aria-label="終了日" />
+            </label>
+          </>
         )}
       </div>
       {isAnniv && (
@@ -309,20 +324,20 @@ export function EventEditor(props) {
           <Switch checked={!!ev.meta.keepYear} onChange={(v) => set({ meta: { ...ev.meta, keepYear: v } })} />
         </label>
       )}
-      {!ev.allDay && !isAnniv && (
+      {!isAnniv && (!ev.allDay || canAllDay) && (
         <div class="row" style="margin-bottom:10px">
-          <input type="time" class="input grow" value={ev.start} step="300" onInput={(e) => setStart(e.currentTarget.value)} aria-label="開始時刻" />
-          <span class="muted">〜</span>
-          <input type="time" class="input grow" value={ev.end} step="300" onInput={(e) => set({ end: e.currentTarget.value })} aria-label="終了時刻" />
+          {!ev.allDay ? (
+            <>
+              <input type="time" class="input grow" style="min-width:0" value={ev.start} step="300" onInput={(e) => setStart(e.currentTarget.value)} aria-label="開始時刻" />
+              <span class="muted">〜</span>
+              <input type="time" class="input grow" style="min-width:0" value={ev.end} step="300" onInput={(e) => set({ end: e.currentTarget.value })} aria-label="終了時刻" />
+            </>
+          ) : <span class="grow small muted" style="padding-left:4px">{span > 0 ? `${span + 1}日間` : ''}</span>}
+          {canAllDay && <label class="row" style="gap:8px;font-size:.88rem;font-weight:700;color:var(--ink2);flex:none">終日<Switch checked={ev.allDay} onChange={(v) => set({ allDay: v })} label="終日" /></label>}
         </div>
       )}
-      {!ev.allDay && ev.start && ev.end && ev.end <= ev.start && ev.endDate <= ev.date && <div class="hint" style="margin:-4px 4px 10px">翌日の {hm(ev.end)} に終わる予定として登録します</div>}
-      {ev.allDay && !isAnniv && (
-        <label class="row" style="margin-bottom:10px">
-          <span class="small muted" style="flex:none;padding-left:4px">終了日</span>
-          <input type="date" class="input grow" value={ev.endDate} min={ev.date} onInput={(e) => isDate(e.currentTarget.value) && set({ endDate: e.currentTarget.value < ev.date ? ev.date : e.currentTarget.value })} />
-        </label>
-      )}
+      {!ev.allDay && !isAnniv && ev.start && ev.end && ev.end <= ev.start && ev.endDate <= ev.date && <div class="hint" style="margin:-4px 4px 10px">翌日の {hm(ev.end)} に終わる予定として登録します</div>}
+      {!ev.allDay && !isAnniv && span > 0 && ev.start && ev.end && <div class="hint" style="margin:-4px 4px 10px">{shortDay(ev.date)} {hm(ev.start)} 〜 {shortDay(ev.endDate)} {hm(ev.end)}{span === 1 && ev.end <= ev.start ? '' : `（${span + 1}日間）`}</div>}
 
       {/* カテゴリ */}
       {!isAnniv && !isShift && !limited && (
@@ -520,7 +535,7 @@ export function EventDetail(props) {
     }>
       <div class="rows">
         <div class="rowi"><span class="ibox" style={{ '--cbg': c.bg, '--cink': c.ink }}><Icon name="cal" size={20} /></span>
-          <div class="grow"><div class="ttl">{dayLabel(d)}{ev.endDate && ev.endDate !== ev.date ? ` 〜 ${dayLabel(addDays(d, diffDays(ev.date, ev.endDate)))}` : ''}</div><div class="sub">{timeRange(ev, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}{ev.kind === 'shift' && !ev.allDay && ev.meta && ev.meta.brk > 0 ? `・休憩${brkLabel(ev.meta.brk)}（実働 ${minutesLabel(shiftMinutes(ev))}）` : ''}</div></div></div>
+          <div class="grow"><div class="ttl">{dayLabel(d)}{ev.endDate && ev.endDate !== ev.date ? ` 〜 ${dayLabel(addDays(d, diffDays(ev.date, ev.endDate)))}` : ''}</div><div class="sub">{timeRange(ev, null, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}{ev.kind === 'shift' && !ev.allDay && ev.meta && ev.meta.brk > 0 ? `・休憩${brkLabel(ev.meta.brk)}（実働 ${minutesLabel(shiftMinutes(ev))}）` : ''}</div></div></div>
         {!mine && owner && <div class="rowi"><Avatar p={owner} /><div class="grow"><div class="ttl">{owner.name}さんの予定</div>{via.length > 0 && <div class="sub">{via.map((g) => g.name).join('・')} で共有</div>}</div></div>}
         {ext && <div class="rowi"><span class="ibox"><Icon name="link" size={20} /></span><div class="grow"><div class="ttl">外部カレンダーから取り込んだ予定</div><div class="sub">{(ev.meta && ev.meta.subName) || '購読カレンダー'}・ここでは編集できません</div></div></div>}
         {ev.busy && <div class="rowi"><span class="ibox"><Icon name="lock" size={20} /></span><div class="grow"><div class="sub">内容は共有されていません</div></div></div>}
