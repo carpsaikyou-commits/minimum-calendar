@@ -762,3 +762,35 @@ div.wx-row, button.wx-row.muted { border: 1px dashed var(--line2); border-radius
 .hs-arrow { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 2; width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(34,34,44,.12); color: var(--ink2); display: grid; place-items: center; }
 .hs-arrow::after { content: ''; position: absolute; inset: -7px; }
 .hs.quick-o .hs-arrow { right: 12px; }
+
+/* 空き時間の候補（1行ずつタップで予定に） */
+.av-slot { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.av-slot:active { transform: scale(.99); }
+.av-when { font-size: .95rem; font-weight: 700; }
+.av-when .sun, .av-when .hol { color: var(--out); } .av-when .sat { color: var(--in); }
+.av-go { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: .8rem; font-weight: 700; color: var(--rs-ink); background: var(--rs-bg); border-radius: 999px; padding: 7px 11px; }
+
+/* ---------- 日程調整 ---------- */
+.poll-todo { flex: none; font-size: .72rem; font-weight: 700; color: var(--rs-ink); background: var(--rs-bg); border-radius: 999px; padding: 3px 9px; }
+.notice.ok { background: var(--save-bg); color: #2F5E45; }
+.poll-cands { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.poll-cand { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--bg2); font-size: .9rem; }
+.poll-cand .icon-btn { width: 36px; height: 36px; }
+.poll-add { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px dashed var(--line2); border-radius: 16px; }
+.poll-opts { display: flex; flex-direction: column; gap: 10px; }
+.poll-opt { padding: 12px 14px; border-radius: 18px; background: #fff; border: 1px solid var(--line); }
+.poll-opt.best { border: 2px solid var(--save); padding: 11px 13px; background: linear-gradient(160deg, #FFFFFF 0%, #F4FAF6 100%); }
+.poll-opt.decided { border: 2px solid var(--save); padding: 11px 13px; background: var(--save-bg); }
+.po-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.po-d { font-weight: 700; }
+.po-best { display: inline-flex; align-items: center; gap: 3px; font-size: .72rem; font-weight: 700; color: #2F5E45; background: var(--save-bg); border-radius: 999px; padding: 2px 8px; }
+.poll-opt.decided .po-best { background: #fff; }
+.po-c { display: flex; gap: 14px; margin-top: 4px; font-size: .85rem; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.po-who { margin-top: 4px; color: var(--ink2); line-height: 1.6; }
+.po-m { display: inline-block; width: 1.3em; font-weight: 700; }
+.po-ans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.po-a { min-height: 44px; border-radius: 12px; border: 1.5px solid var(--line2); background: #fff; font-size: .78rem; font-weight: 700; color: var(--ink2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2; padding: 4px 2px; }
+.po-a .mk { font-size: 1.05rem; }
+.po-a.yes.on { background: var(--save); border-color: var(--save); color: #fff; }
+.po-a.maybe.on { background: #F3C969; border-color: #E2B54F; color: #4A3A12; }
+.po-a.no.on { background: var(--ink2); border-color: var(--ink2); color: #fff; }

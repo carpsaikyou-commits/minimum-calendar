@@ -8,10 +8,12 @@ import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Seg, Switch, Ava
 import { colorVars, GROUP_KINDS, kindOf, ROLES, COLOR_KEYS, pal } from '../lib/defaults.js';
 import { dayLabel, shortDay, dayTone, hm, fmtMin, isMine, monthWeeks } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, daysInMonth, WD, dow, pad, diffDays } from '../../shared/dates.js';
+import { holidayName } from '../../shared/holidays.js';
 import { newEvent } from './EventSheet.jsx';
 import { openAuth } from './Auth.jsx';
 import { openShiftShare } from './ShiftShare.jsx';
 import { ruleShares } from '../lib/shiftShare.js';
+import { PollSection, openPollCreate } from './Poll.jsx';
 
 const errToast = (e) => toast(e.message || 'エラーが発生しました', { error: true });
 
@@ -66,6 +68,7 @@ export function ShareScreen() {
           <div class="btn-row" style="margin-top:14px"><button class="btn primary" onClick={() => openSheet(CreateGroupSheet, {})}><Icon name="plus" size={18} />グループをつくる</button></div>
         </div>
       )}
+      <PollSection />
       <div class="sec"><h2>あなたの空き状況</h2></div>
       <div class="card" style="padding:4px 14px">
         <p class="hint" style="margin:10px 2px 4px">予定が入っていない日は「未確認」として扱います。予定をすべて入力した月をオンにすると、予定のない日を「空き」として伝えます。</p>
@@ -387,6 +390,10 @@ function RosterSheet(props) {
 }
 
 // ---------- みんなの空き日をさがす ----------
+const isRestDay = (d) => dow(d) === 0 || dow(d) === 6 || !!holidayName(d);
+const jpDay = (d) => { const [, m, dd] = parts(d); return `${m}月${dd}日（${WD[dow(d)]}）`; };
+const hhmm = (min) => { const m = ((min % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+const slotLabel = ([a, b]) => `${hhmm(a)}〜${b > 1440 ? '翌' : ''}${b === 1440 ? '24:00' : hhmm(b)}`;
 function AvailSheet(props) {
   const people = peopleMap();
   const others = [...people.values()].filter((p) => !p.me);
@@ -399,12 +406,15 @@ function AvailSheet(props) {
   const [minH, setMinH] = useState(2);
   const [minDays, setMinDays] = useState(2);
   const [incUnknown, setIncUnknown] = useState(false);
+  const [dayKind, setDayKind] = useState('all'); // all | weekday | holiday
+  const [custom, setCustom] = useState(() => ({ from: today, to: addDays(today, 30) }));
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const range = () => {
     if (period === 'm') { const [y, m] = parts(today); return [today, ymd(y, m - 1, daysInMonth(y, m - 1))]; }
     if (period === 'next') { const [y, m] = parts(today); const [ny, nm] = addMonths(y, m - 1, 1); return [ymd(ny, nm, 1), ymd(ny, nm, daysInMonth(ny, nm))]; }
+    if (period === 'custom') return [custom.from < today ? today : custom.from, custom.to];
     return [today, addDays(today, period === '3m' ? 91 : 60)];
   };
   const toggle = (id) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id].slice(0, 29)));
@@ -413,10 +423,12 @@ function AvailSheet(props) {
     setErr('');
     setBusy(true);
     const [from, to] = range();
+    if (!from || !to || to < from) { setErr('期間を正しく選んでください'); setBusy(false); return; }
+    if (diffDays(from, to) > 92) { setErr('期間は3か月以内にしてください'); setBusy(false); return; }
     try {
       const body = { from, to, members: [S.me.id, ...sel], mode: mode === 'time' ? 'time' : 'day', minDays, includeUnknown: incUnknown };
       if (mode === 'time') Object.assign(body, { start: win.start, end: win.end, minMinutes: minH * 60 });
-      setRes({ ...(await post('/api/availability', body)), q: { mode, minH } });
+      setRes({ ...(await post('/api/availability', body)), q: { mode, minH, dayKind } });
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const commonGroup = () => S.groups.find((g) => sel.every((id) => g.members.some((m) => m.id === id)));
@@ -428,7 +440,12 @@ function AvailSheet(props) {
   let items = [];
   if (res) {
     if (res.q.mode === 'run') items = res.runs.map((r) => ({ type: 'run', r }));
-    else items = res.days.filter((d) => d.level === 'all' || (incUnknown && d.level === 'maybe')).map((d) => ({ type: 'day', d }));
+    else {
+      const okDay = (d) => res.q.dayKind === 'all' || (res.q.dayKind === 'holiday') === isRestDay(d);
+      const days = res.days.filter((d) => (d.level === 'all' || (incUnknown && d.level === 'maybe')) && okDay(d.date));
+      // 時間帯で探したときは、空いている時間帯ごとに1行
+      items = res.q.mode === 'time' ? days.flatMap((d) => d.common.map((c) => ({ type: 'slot', d, c }))) : days.map((d) => ({ type: 'day', d }));
+    }
   }
   const name = (id) => (id === S.me.id ? '自分' : (people.get(id) || {}).name || '');
   const stLabel = { off: '休み', free: '空き', unknown: '未確認', partial: '一部空き', busy: '予定あり' };
@@ -448,7 +465,19 @@ function AvailSheet(props) {
             </div>
           </div>
           <div class="field"><span class="lb">いつ？</span>
-            <Seg block value={period} onChange={setPeriod} options={[{ v: 'm', l: '今月' }, { v: 'next', l: '来月' }, { v: '2m', l: '2か月' }, { v: '3m', l: '3か月' }]} />
+            <Seg block value={period} onChange={setPeriod} options={[{ v: 'm', l: '今月' }, { v: 'next', l: '来月' }, { v: '2m', l: '2か月' }, { v: 'custom', l: '指定' }]} />
+            {period === 'custom' && (
+              <div class="row" style="margin-top:10px">
+                <input type="date" class="input grow" value={custom.from} min={today} onInput={(e) => setCustom({ ...custom, from: e.currentTarget.value })} aria-label="いつから" />
+                <span class="muted">〜</span>
+                <input type="date" class="input grow" value={custom.to} min={custom.from} onInput={(e) => setCustom({ ...custom, to: e.currentTarget.value })} aria-label="いつまで" />
+              </div>
+            )}
+            {mode !== 'run' && (
+              <div class="row" style="margin-top:10px"><span class="small muted grow">曜日</span>
+                <Seg value={dayKind} onChange={setDayKind} options={[{ v: 'all', l: 'すべて' }, { v: 'weekday', l: '平日' }, { v: 'holiday', l: '土日祝' }]} />
+              </div>
+            )}
           </div>
           <div class="field"><span class="lb">どんな空き？</span>
             <Seg block value={mode} onChange={setMode} options={[{ v: 'day', l: '1日あいてる' }, { v: 'time', l: '時間帯' }, { v: 'run', l: '連休' }]} />
@@ -482,14 +511,32 @@ function AvailSheet(props) {
           {res && (
             <div style="margin-top:18px">
               <div class="set-h">{items.length ? `${items.length}件の候補` : '候補がありません'}</div>
+              {items.length > 1 && res.q.mode !== 'run' && (
+                <button class="btn line block" style="margin-bottom:10px" onClick={() => {
+                  const options = items.slice(0, 10).map((it) => (it.type === 'slot'
+                    ? { date: it.d.date, start: hhmm(it.c[0]), end: hhmm(Math.min(it.c[1], it.c[0] + res.q.minH * 60, 1439)) }
+                    : { date: it.d.date, start: null, end: null }));
+                  const g = commonGroup();
+                  closeSheet();
+                  setTimeout(() => openPollCreate({ options, ...(g ? { groupId: g.id } : { members: sel }) }), 240);
+                }}><Icon name="users" size={16} />上の{Math.min(items.length, 10)}件を候補にして、みんなに聞く</button>
+              )}
               {!items.length && <p class="hint">条件に合う日がありませんでした。期間を広げるか、「未確認の人がいる日も候補にする」をオンにしてみてください。シフトや予定をまだ入れていないメンバーがいると「未確認」になります。</p>}
               <div class="av-res">
                 {items.map((it) => it.type === 'run' ? (
                   <div class={'av-item' + (it.r.maybe ? '' : ' all')}>
                     <div class="dt"><b>{it.r.days}</b><span>日間</span></div>
-                    <div class="bd"><b>{shortDay(it.r.from)}〜{shortDay(it.r.to)}</b>{it.r.maybe && <div class="small muted">未確認の人がいます</div>}</div>
+                    <div class="bd"><b>{jpDay(it.r.from)}〜{jpDay(it.r.to)}</b>{it.r.maybe && <div class="small muted">未確認の人がいます</div>}</div>
                     <button class="btn xs pink" onClick={() => makeEvent({ date: it.r.from, endDate: it.r.to, allDay: true, cat: 'travel' })}>予定を作る</button>
                   </div>
+                ) : it.type === 'slot' ? (
+                  <button class={'av-item av-slot' + (it.d.level === 'all' ? ' all' : '')} onClick={() => makeEvent({ date: it.d.date, start: hhmm(it.c[0]), end: hhmm(Math.min(it.c[1], it.c[0] + res.q.minH * 60, 1439)) })} aria-label={`${jpDay(it.d.date)} ${slotLabel(it.c)} に予定を作る`}>
+                    <div class="bd">
+                      <div class="av-when"><span class={dayTone(it.d.date)}>{jpDay(it.d.date)}</span>　<b class="num">{slotLabel(it.c)}</b></div>
+                      <div class="who">{Object.entries(it.d.members).map(([id, st]) => <span class={'mstat ' + st.s}><Avatar p={people.get(id) || { name: name(id), color: 'gray' }} />{name(id)}・{stLabel[st.s]}</span>)}</div>
+                    </div>
+                    <span class="av-go"><Icon name="plus" size={16} />予定</span>
+                  </button>
                 ) : (
                   <div class={'av-item' + (it.d.level === 'all' ? ' all' : '')}>
                     <div class={'dt ' + dayTone(it.d.date)}><b>{parts(it.d.date)[1]}/{parts(it.d.date)[2]}</b><span>{WD[dow(it.d.date)]}</span></div>

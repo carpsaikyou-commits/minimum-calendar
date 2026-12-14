@@ -28,7 +28,7 @@ const CSP = [
 
 function serveAsset(path, request) {
   let a = ASSETS[path];
-  if (!a && (path === '/' || path.startsWith('/i/') || path === '/index.html')) a = ASSETS['/index.html'];
+  if (!a && (path === '/' || path.startsWith('/i/') || path.startsWith('/p/') || path === '/index.html')) a = ASSETS['/index.html'];
   if (!a) return null;
   const etag = `"${a.hash}"`;
   const headers = { 'content-type': a.type, etag, ...SECURITY };

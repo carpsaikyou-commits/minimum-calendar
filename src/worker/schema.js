@@ -136,6 +136,53 @@ export const SCHEMA = [
     PRIMARY KEY (owner_id, target_type, target_id)
   )`,
   `CREATE INDEX IF NOT EXISTS shift_shares_target ON shift_shares(target_type, target_id)`,
+  // v5：日程調整（候補日と回答。招待リンクはハッシュで照合し、リンク本体は暗号化して主催者だけに見せる）
+  `CREATE TABLE IF NOT EXISTS polls (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    memo TEXT,
+    place TEXT,
+    link_hash TEXT,
+    link_enc TEXT,
+    passcode_hash TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    decided_option TEXT,
+    event_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS polls_owner ON polls(owner_id, updated_at)`,
+  `CREATE INDEX IF NOT EXISTS polls_link ON polls(link_hash)`,
+  `CREATE TABLE IF NOT EXISTS poll_options (
+    poll_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    start_time TEXT,
+    end_time TEXT,
+    pos INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (poll_id, id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS poll_targets (
+    poll_id TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    PRIMARY KEY (poll_id, target_type, target_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS poll_targets_t ON poll_targets(target_type, target_id)`,
+  `CREATE TABLE IF NOT EXISTS poll_voters (
+    poll_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    user_id TEXT,
+    name TEXT NOT NULL DEFAULT '',
+    guest_hash TEXT,
+    comment TEXT,
+    answers TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (poll_id, id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS poll_voters_user ON poll_voters(user_id)`,
   `CREATE TABLE IF NOT EXISTS wx_cache (
     key TEXT PRIMARY KEY,
     data TEXT NOT NULL,
@@ -151,7 +198,7 @@ export const ALTERS = [
   'ALTER TABLE users ADD COLUMN recovery_at INTEGER',
 ];
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 let ensured = false;
 export async function ensureSchema(env) {

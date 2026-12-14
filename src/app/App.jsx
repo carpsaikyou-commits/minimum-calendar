@@ -12,6 +12,7 @@ import { ShareScreen, InviteLanding, CreateGroupSheet } from './screens/Share.js
 import { openSettings } from './screens/Settings.jsx';
 import { openTutorial, openAuth, openForgot } from './screens/Auth.jsx';
 import { newEvent, openEvent } from './screens/EventSheet.jsx';
+import { PollGuestSheet, openPoll } from './screens/Poll.jsx';
 import { startWeather, refreshHome } from './lib/weather.js';
 
 const TABS = [
@@ -158,6 +159,19 @@ function handleUrl(href) {
     history.replaceState(null, '', '/');
     setUi({ tab: 'share' });
     openSheet(InviteLanding, { token: inv[1] });
+    return true;
+  }
+  const pl = u.pathname.match(/^\/p\/([0-9a-f]{36})$/);
+  if (pl) {
+    // 再読み込みしても同じ日程調整が開くよう、URLはそのままにする
+    openSheet(PollGuestSheet, { token: pl[1] });
+    return true;
+  }
+  const poll = u.searchParams.get('poll');
+  if (poll && /^[0-9a-f-]{36}$/.test(poll)) {
+    history.replaceState(null, '', '/');
+    setUi({ tab: 'share' });
+    if (S.me) openPoll(poll);
     return true;
   }
   const reset = u.searchParams.get('reset');

@@ -3,14 +3,14 @@ export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-export async function api(method, path, body, { timeout = 30000 } = {}) {
+export async function api(method, path, body, { timeout = 30000, headers = {} } = {}) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   let res;
   try {
     res = await fetch(path, {
       method,
-      headers: body !== undefined ? { 'content-type': 'application/json', 'x-mc': '1' } : { 'x-mc': '1' },
+      headers: { ...(body !== undefined ? { 'content-type': 'application/json', 'x-mc': '1' } : { 'x-mc': '1' }), ...headers },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       credentials: 'same-origin',
       signal: ctrl.signal,

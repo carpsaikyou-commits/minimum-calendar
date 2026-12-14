@@ -26,6 +26,7 @@ export const S = {
   invites: [],
   dayMarks: {},
   shiftShares: { mine: [], incoming: [] }, // シフトの共有ルール（自分→相手、相手→自分）
+  polls: [], // 日程調整（自分がつくった・自分に届いた）
   since: 0,
   epoch: 0,
   queue: [],
@@ -78,7 +79,7 @@ export function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const ok = S.me
-      ? writeLS(LS.acct, { me: S.me, settings: S.settings, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, since: S.since, epoch: S.epoch, config: S.config })
+      ? writeLS(LS.acct, { me: S.me, settings: S.settings, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, polls: S.polls, since: S.since, epoch: S.epoch, config: S.config })
       : writeLS(LS.guest, { settings: S.settings, events: S.events, dayMarks: S.dayMarks });
     if (!ok) toast('端末の保存容量が足りません', { error: true });
   }, 250);
@@ -293,6 +294,7 @@ export function pull(full = false) {
       S.invites = d.invites || [];
       S.dayMarks = d.dayMarks || {};
       if (d.shiftShares) S.shiftShares = d.shiftShares;
+      if (d.polls) S.polls = d.polls;
       if (d.full) {
         const map = {};
         for (const e of d.events) map[e.id] = e;
@@ -397,6 +399,7 @@ function loadAccountCache(acct) {
   S.invites = acct.invites || [];
   S.dayMarks = acct.dayMarks || {};
   S.shiftShares = acct.shiftShares || { mine: [], incoming: [] };
+  S.polls = acct.polls || [];
   S.since = acct.since || 0;
   S.epoch = acct.epoch || 0;
   if (acct.config) S.config = acct.config;
@@ -443,6 +446,7 @@ async function enterAccount(me, { keepGuest } = {}) {
     S.events = {};
     S.groups = [];
     S.shiftShares = { mine: [], incoming: [] };
+    S.polls = [];
     S.since = 0;
     S.epoch = 0;
     S.queue = [];
@@ -496,6 +500,7 @@ export async function logout() {
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
   S.shiftShares = { mine: [], incoming: [] };
+  S.polls = [];
   loadGuest();
   S.since = 0;
   S.epoch = 0;
@@ -509,6 +514,7 @@ export function forgetAccount() {
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
   S.shiftShares = { mine: [], incoming: [] };
+  S.polls = [];
   loadGuest();
   emit();
 }

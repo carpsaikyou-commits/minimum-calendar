@@ -3,6 +3,7 @@ import { json, fail, readJson, str, parseJ, rateLimit, randomHex, sha256hex, enc
 import { getSession, createSession, destroySession, sessionCookie, register, login, getUser, publicMe, changePassword, verifyPassword, legacyDataFor, userForSession, USER_COLORS, renewSession, createRecoveryCode, resetWithCode, resetWithToken, requestResetMail, mailConfigured } from './auth.js';
 import { loadCircle, visibleEvents, changedEvents, applyOps } from './events.js';
 import * as G from './groups.js';
+import * as P from './polls.js';
 import { availability } from './avail.js';
 import { vapidKeys, subscribe, unsubscribe, sendToUser } from './push.js';
 import { aiProvider, readShift } from './ai.js';
@@ -145,6 +146,22 @@ export async function handleApi(request, env, url, ctx) {
     await destroySession(env, request);
     return json({ me: null }, 200, { 'set-cookie': sessionCookie('', 0) });
   }
+  // ---------- 日程調整の招待リンク（アカウントなしで回答できる） ----------
+  if (p[1] === 'p' && p[2] && (p.length === 3 || p[3] === 'answer')) {
+    const ip = request.headers.get('cf-connecting-ip') || 'x';
+    if (!(await rateLimit(env, 'pl:' + ip, 120, 3600))) fail(429, 'しばらく時間をおいてからお試しください');
+    const token = str(p[2], 64);
+    if (p.length === 3 && method === 'GET') {
+      let pass = '';
+      try { pass = decodeURIComponent(request.headers.get('x-poll-pass') || ''); } catch {}
+      return json(await P.linkView(env, token, pass, request.headers.get('x-guest-key') || ''), 200, { 'cache-control': 'no-store' });
+    }
+    if (p[3] === 'answer' && method === 'POST') {
+      if (!(await rateLimit(env, 'pla:' + ip, 30, 3600))) fail(429, 'しばらく時間をおいてからお試しください');
+      return json(await P.linkAnswer(env, token, await readJson(request)));
+    }
+  }
+
   const user = await requireUser(env, request);
   const me = user.id;
 
@@ -176,6 +193,7 @@ export async function handleApi(request, env, url, ctx) {
     if (!(await verifyPassword(user, b.password))) fail(401, 'パスワードが違います');
     const groups = (await env.DB.prepare('SELECT group_id FROM members WHERE user_id = ?').bind(me).all()).results;
     for (const g of groups) await G.removeMember(env, g.group_id, me);
+    await P.pruneForUser(env, me);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM event_shares WHERE event_id IN (SELECT id FROM events WHERE owner_id = ?)').bind(me),
       env.DB.prepare('DELETE FROM events WHERE owner_id = ?').bind(me),
@@ -212,7 +230,22 @@ export async function handleApi(request, env, url, ctx) {
       dayMarks: Object.fromEntries(marks.map((m) => [m.date, m.mark])),
       events, removed, full, now, epoch: fresh.epoch,
       shiftShares: { mine: await SS.listMyRules(env, me), incoming: SS.incomingFor(circle) },
+      polls: await P.listPolls(env, me, circle),
     });
+  }
+  // ---------- 日程調整 ----------
+  if (path === '/api/polls' && method === 'GET') return json({ polls: await P.listPolls(env, me, await loadCircle(env, me)) });
+  if (path === '/api/polls' && method === 'POST') {
+    if (!(await rateLimit(env, 'poll:' + me, 40, 3600))) fail(429, '日程調整の作成が多すぎます。しばらくお待ちください');
+    return json(await P.createPoll(env, me, await readJson(request), url.origin), 201);
+  }
+  if (p[1] === 'polls' && p[2]) {
+    const pid = str(p[2], 64);
+    if (p.length === 3 && method === 'GET') return json(await P.getPoll(env, me, pid, url.origin));
+    if (p.length === 3 && method === 'PATCH') return json(await P.updatePoll(env, me, pid, await readJson(request), url.origin));
+    if (p.length === 3 && method === 'DELETE') { await P.deletePoll(env, me, pid); return json({ ok: true }); }
+    if (p[3] === 'answer' && method === 'PUT') return json(await P.answerPoll(env, me, pid, await readJson(request), url.origin));
+    if (p[3] === 'decide' && method === 'POST') return json(await P.decidePoll(env, me, pid, await readJson(request), url.origin));
   }
   // ---------- シフトの共有ルール ----------
   if (path === '/api/shift-shares' && method === 'GET') {
@@ -256,7 +289,7 @@ export async function handleApi(request, env, url, ctx) {
   if (p[1] === 'groups' && p[2]) {
     const gid = str(p[2], 64);
     if (p.length === 3 && method === 'PATCH') { await G.updateGroup(env, me, gid, await readJson(request)); return json({ ok: true }); }
-    if (p.length === 3 && method === 'DELETE') { await G.deleteGroup(env, me, gid); return json({ ok: true }); }
+    if (p.length === 3 && method === 'DELETE') { await G.deleteGroup(env, me, gid); await P.pruneForGroup(env, gid); return json({ ok: true }); }
     if (p[3] === 'leave' && method === 'POST') { await G.leaveGroup(env, me, gid); return json({ ok: true }); }
     if (p[3] === 'members' && p[4] && method === 'PATCH') { await G.setMemberRole(env, me, gid, str(p[4], 64), (await readJson(request)).role); return json({ ok: true }); }
     if (p[3] === 'members' && p[4] && method === 'DELETE') { await G.kickMember(env, me, gid, str(p[4], 64)); return json({ ok: true }); }
