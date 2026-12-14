@@ -19,3 +19,9 @@
 - 戻し方：
   1. コード：Cloudflare ダッシュボード → Workers → minimum-calendar → デプロイ → 上のバージョンを「ロールバック」
   2. データ（通常は不要）：`npx wrangler d1 time-travel restore minimum-calendar-db --bookmark=<上のブックマーク>`（復元時点より後の変更は消えるため、最終手段）
+
+## 2026-12-14（JST）Phase 2 ＋ 勤務先別カスタムシフト 反映前の控え
+- 反映前の本番バージョン：fea86050-130f-4a59-ad90-eb57ae3405ad（デプロイ 4e60ff83-2720-4848-bd55-d7258833c600）
+- 本番D1の復元ポイント（Time Travel ブックマーク）：00000030-00000000-00005141-83ebba6d1b4ad7cd1fa95e7491b439e8
+- この反映でD1に加わる変更：テーブル polls / poll_options / poll_targets / poll_voters / event_comments / event_rsvp の追加のみ（既存の行・列は変更しない）。シフトの休憩・勤務先・共有しない設定は、既存の meta 列（JSON）と設定の中に入る
+- 戻し方：上と同じ（コードは上のバージョンを「ロールバック」。データの復元は通常不要）
