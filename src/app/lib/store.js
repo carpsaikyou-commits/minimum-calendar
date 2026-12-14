@@ -233,6 +233,9 @@ export async function flush() {
   try {
     const r = await post('/api/events/batch', { ops: batch.map(({ sent, ...o }) => o) }, { timeout: 45000 });
     S.queue = S.queue.filter((o) => !batch.includes(o));
+    // 送信前に始まった受信の結果で、保存したばかりの変更が消えないように覚えておく
+    const okIds = new Set((r.results || []).filter((x) => x.status === 'ok').map((x) => x.id));
+    for (const o of batch) if (okIds.has(opId(o))) { const { sent, ...rest } = o; acked.push({ seq: ++ackSeq, op: rest, now: r.now || null }); }
     const errors = [];
     const conflicts = [];
     for (const res of r.results || []) {
@@ -283,9 +286,14 @@ export async function flush() {
 }
 
 let pulling = null;
+// サーバーが保存を確認した変更（受信の途中で確認されたものを、受信結果に重ねるため）
+let ackSeq = 0;
+let acked = [];
 export function pull(full = false) {
   if (!S.me) return Promise.resolve();
   if (pulling) return pulling;
+  const startSeq = ackSeq;
+  let again = false;
   pulling = (async () => {
     S.net.syncing = true;
     emit();
@@ -307,6 +315,15 @@ export function pull(full = false) {
         for (const e of d.events) S.events[e.id] = e;
         for (const id of d.removed || []) delete S.events[id];
       }
+      // 受信を始めた後に保存された変更は、この結果にまだ入っていないので重ね直し、もう一度受信する
+      const late = acked.filter((a) => a.seq > startSeq);
+      for (const a of late) {
+        applyLocal(a.op);
+        const ev = a.op.op === 'delete' ? null : S.events[a.op.event.id];
+        if (ev && a.now) ev._base = a.now;
+      }
+      acked = late;
+      again = late.length > 0;
       for (const o of S.queue) applyLocal(o);
       S.since = d.now;
       S.epoch = d.epoch;
@@ -323,6 +340,7 @@ export function pull(full = false) {
       pulling = null;
       emit();
     }
+    if (again) await pull();
   })();
   return pulling;
 }
@@ -385,6 +403,7 @@ function loadGuest() {
   S.groups = [];
   S.invites = [];
   S.queue = [];
+  acked = [];
   if (!localStorage.getItem(LS.legacyDone)) {
     const legacy = legacyEvents();
     for (const e of legacy) if (!S.events[e.id]) S.events[e.id] = { ...e, owner: 'local' };
@@ -465,6 +484,7 @@ async function enterAccount(me, { keepGuest } = {}) {
     S.since = 0;
     S.epoch = 0;
     S.queue = [];
+    acked = [];
     S.settings = defaultSettings();
   }
   void keepGuest;
@@ -514,6 +534,7 @@ export async function logout() {
   try { await post('/api/logout'); } catch {}
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
+  acked = [];
   settingsDirty = false;
   clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
@@ -530,6 +551,7 @@ export async function logout() {
 export function forgetAccount() {
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
+  acked = [];
   settingsDirty = false;
   clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
