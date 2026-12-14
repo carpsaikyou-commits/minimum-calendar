@@ -1,0 +1,402 @@
+// プロフィール・設定（右上のアイコンから）
+import { useEffect, useState } from 'preact/hooks';
+import { Icon } from '../icons.jsx';
+import { S, updateSettings, logout, forgetAccount, syncNow, toast, saveEvents, newId, myId, emit, pull } from '../lib/store.js';
+import { get, post, patch, del } from '../lib/api.js';
+import { Sheet, openSheet, closeSheet, Seg, Switch, Avatar, confirmDialog, copyText, openMenu } from '../ui.jsx';
+import { colorVars, COLOR_KEYS, pal, USER_COLORS, CATEGORY_ICONS, DEFAULT_CATEGORIES, NOTIFY_TIMED, annivType } from '../lib/defaults.js';
+import { isMine, nextAnniv, dayLabel } from '../lib/cal.js';
+import { todayLocal, parts } from '../../shared/dates.js';
+import { parseIcs, buildIcs } from '../../shared/ics.js';
+import { openAuth, openTutorial } from './Auth.jsx';
+import { newEvent, openEvent } from './EventSheet.jsx';
+
+const errToast = (e) => toast(e.message || 'エラーが発生しました', { error: true });
+export function openSettings() { openSheet(SettingsSheet, {}); }
+
+function ago(ms) {
+  if (!ms) return '未同期';
+  const s = Math.round((Date.now() - ms) / 1000);
+  if (s < 60) return 'たった今';
+  if (s < 3600) return `${Math.floor(s / 60)}分前`;
+  return new Date(ms).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function SettingsSheet(props) {
+  const p = S.settings.prefs;
+  const me = S.me;
+  const setPref = (k, v) => {
+    updateSettings({ prefs: { [k]: v } });
+    if (k === 'textSize') document.documentElement.classList.toggle('large', v === 'large');
+  };
+  const annivCount = Object.values(S.events).filter((e) => e.kind === 'anniv' && isMine(e)).length;
+  return (
+    <Sheet {...props} title="設定">
+      {me ? (
+        <div class="profile">
+          <Avatar p={me} size="lg" />
+          <div class="grow" style="flex:1;min-width:0">
+            <div class="nm">{me.name}</div>
+            <div class="small muted" style="overflow:hidden;text-overflow:ellipsis">{me.email}</div>
+          </div>
+          <button class="btn sm line" onClick={() => openSheet(ProfileSheet, {})}>編集</button>
+        </div>
+      ) : (
+        <div class="card pinky" style="margin-bottom:16px">
+          <div style="font-weight:700;margin-bottom:4px">ログインしていません</div>
+          <p class="small muted" style="margin:0 0 12px">予定はこの端末の中だけに保存されています。ログインすると、ほかの端末との同期・共有・シフト表の読み取りが使えます。</p>
+          <button class="btn primary block" onClick={() => openAuth({})}>ログイン・新規登録</button>
+        </div>
+      )}
+      {me && (
+        <div class="set-group">
+          <button class="set-row" onClick={() => syncNow().then(() => toast(S.net.error ? S.net.error : '同期しました', { error: !!S.net.error }))}>
+            <span class="ibox sm"><Icon name={S.net.online ? 'cloud' : 'cloudoff'} size={17} /></span>
+            <span class="grow"><div class="t">同期</div><div class="s">{S.net.authExpired ? 'ログインし直してください' : S.queue.length ? `未送信 ${S.queue.length}件（オンラインになると送信します）` : `最終同期：${ago(S.net.lastSync)}`}</div></span>
+            <span class="v">今すぐ同期</span>
+          </button>
+        </div>
+      )}
+
+      <div class="set-h" style="margin-top:20px">表示</div>
+      <div class="set-group">
+        <div class="set-row"><span class="grow"><div class="t">週のはじまり</div></span><Seg value={p.weekStart || 0} onChange={(v) => setPref('weekStart', v)} options={[{ v: 0, l: '日曜' }, { v: 1, l: '月曜' }]} /></div>
+        <div class="set-row"><span class="grow"><div class="t">最初に開く画面</div></span><Seg value={p.startTab || 'calendar'} onChange={(v) => setPref('startTab', v)} options={[{ v: 'calendar', l: 'カレンダー' }, { v: 'agenda', l: '予定' }, { v: 'shift', l: 'シフト' }]} /></div>
+        <div class="set-row"><span class="grow"><div class="t">文字の大きさ</div></span><Seg value={p.textSize || 'normal'} onChange={(v) => setPref('textSize', v)} options={[{ v: 'normal', l: '標準' }, { v: 'large', l: '大きめ' }]} /></div>
+        <label class="set-row"><span class="grow"><div class="t">カレンダーにシフトのボタンを出す</div><div class="s">日付を選んで、テンプレートをワンタップで登録</div></span><Switch checked={p.quickShift !== false} onChange={(v) => setPref('quickShift', v)} /></label>
+      </div>
+
+      <div class="set-h" style="margin-top:20px">予定</div>
+      <div class="set-group">
+        <button class="set-row" onClick={() => openSheet(CategoriesSheet, {})}><span class="ibox sm"><Icon name="palette" size={17} /></span><span class="grow"><div class="t">カテゴリ</div><div class="s">{S.settings.categories.map((c) => c.name).join('・')}</div></span><Icon name="right" size={18} class="muted" /></button>
+        <button class="set-row" onClick={() => openSheet(AnnivSheet, {})}><span class="ibox sm" style={colorVars('rose')}><Icon name="gift" size={17} /></span><span class="grow"><div class="t">誕生日・記念日</div><div class="s">{annivCount}件</div></span><Icon name="right" size={18} class="muted" /></button>
+        <button class="set-row" onClick={() => openSheet(NotifySheet, {})}><span class="ibox sm"><Icon name="bell" size={17} /></span><span class="grow"><div class="t">通知</div><div class="s">{pushState().label}</div></span><Icon name="right" size={18} class="muted" /></button>
+        <button class="set-row" onClick={() => openSheet(ExternalSheet, {})}><span class="ibox sm"><Icon name="link" size={17} /></span><span class="grow"><div class="t">ほかのカレンダーと連携</div><div class="s">Apple・Googleカレンダー・.icsファイル</div></span><Icon name="right" size={18} class="muted" /></button>
+      </div>
+
+      {me && (
+        <>
+          <div class="set-h" style="margin-top:20px">プライバシー</div>
+          <div class="set-group">
+            <div class="set-row" style="flex-direction:column;align-items:stretch">
+              <div><div class="t">空き日検索で、共有していない予定をどう使う？</div><div class="s">内容は伝えず「予定あり」かどうかだけに使います</div></div>
+              <div class="rows">
+                {[['close', '家族・恋人・友達のグループにだけ使う（おすすめ）', '職場の人には、共有した予定だけで判定します'], ['all', 'すべてのグループで使う', ''], ['none', '使わない', '共有した予定だけで判定します']].map(([v, l, s]) => (
+                  <button class="rowi" onClick={() => setPref('availPrivate', v)} style="min-height:48px">
+                    <span class="grow"><div style="font-weight:700;font-size:.9rem">{l}</div>{s && <div class="sub">{s}</div>}</span>
+                    {(p.availPrivate || 'close') === v ? <Icon name="check" size={20} /> : <span style="width:20px" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      <div class="set-h" style="margin-top:20px">その他</div>
+      <div class="set-group">
+        <button class="set-row" onClick={() => { closeSheet(); setTimeout(openTutorial, 240); }}><span class="ibox sm"><Icon name="question" size={17} /></span><span class="grow"><div class="t">使い方を見る</div></span></button>
+        <a class="set-row" href="/privacy" target="_blank" rel="noopener" style="text-decoration:none"><span class="ibox sm"><Icon name="lock" size={17} /></span><span class="grow"><div class="t">プライバシーポリシー</div></span><Icon name="right" size={18} class="muted" /></a>
+        {me && <button class="set-row" onClick={async () => { if (await confirmDialog({ title: 'ログアウトしますか？', message: S.queue.length ? `まだ送信されていない変更が${S.queue.length}件あります。ログアウトすると失われます。` : 'この端末からアカウントの予定が消えます（サーバーには残ります）。', ok: 'ログアウト' })) { await logout(); closeSheet(); toast('ログアウトしました'); } }}><span class="ibox sm"><Icon name="logout" size={17} /></span><span class="grow"><div class="t">ログアウト</div></span></button>}
+      </div>
+      <p class="hint" style="text-align:center;margin-top:18px">ミニマムカレンダー</p>
+    </Sheet>
+  );
+}
+
+// ---------- プロフィール ----------
+function ProfileSheet(props) {
+  const [name, setName] = useState(S.me.name);
+  const [color, setColor] = useState(S.me.color);
+  const [cur, setCur] = useState('');
+  const [next, setNext] = useState('');
+  const save = async () => {
+    try {
+      const r = await patch('/api/me', { name: name.trim(), color });
+      S.me = r.me;
+      emit();
+      await pull(true);
+      closeSheet();
+      toast('プロフィールを保存しました');
+    } catch (e) { errToast(e); }
+  };
+  const changePw = async () => {
+    if (next.length < 8) { toast('新しいパスワードは8文字以上にしてください', { error: true }); return; }
+    try { await post('/api/password', { current: cur, next }); setCur(''); setNext(''); toast('パスワードを変更しました'); } catch (e) { errToast(e); }
+  };
+  const removeAccount = async () => {
+    const ok = await confirmDialog({ title: 'アカウントを削除しますか？', message: 'あなたの予定・シフト・設定はすべて削除され、参加しているグループからも退出します。元に戻せません。', ok: '削除に進む', danger: true });
+    if (!ok) return;
+    const pw = prompt('確認のため、パスワードを入力してください');
+    if (!pw) return;
+    try { await post('/api/account/delete', { password: pw }); forgetAccount(); closeSheet(); closeSheet(); toast('アカウントを削除しました'); } catch (e) { errToast(e); }
+  };
+  return (
+    <Sheet {...props} title="プロフィール" footer={<button class="btn primary" onClick={save}>保存する</button>}>
+      <label class="field"><span class="lb">表示名</span><input class="input" value={name} maxLength={20} onInput={(e) => setName(e.currentTarget.value)} /></label>
+      <div class="field"><span class="lb">あなたの色（共有カレンダーで使われます）</span>
+        <div class="color-pick">{USER_COLORS.map((k) => <button class={color === k ? 'on' : ''} style={{ '--c': pal(k).c }} onClick={() => setColor(k)} aria-label={pal(k).name} />)}</div>
+      </div>
+      <div class="set-h" style="margin-top:22px">パスワードを変更</div>
+      <input class="input" type="password" autocomplete="current-password" placeholder="現在のパスワード" value={cur} onInput={(e) => setCur(e.currentTarget.value)} style="margin-bottom:8px" />
+      <div class="row"><input class="input grow" type="password" autocomplete="new-password" placeholder="新しいパスワード（8文字以上）" value={next} onInput={(e) => setNext(e.currentTarget.value)} /><button class="btn" onClick={changePw} disabled={!cur || !next}>変更</button></div>
+      <button class="btn danger block" style="margin-top:26px" onClick={removeAccount}><Icon name="trash" size={18} />アカウントを削除</button>
+    </Sheet>
+  );
+}
+
+// ---------- カテゴリ ----------
+function CategoriesSheet(props) {
+  const cats = S.settings.categories;
+  return (
+    <Sheet {...props} title="カテゴリ" footer={<button class="btn primary" onClick={() => openSheet(CategoryEditor, {})}><Icon name="plus" size={18} />カテゴリを追加</button>}>
+      <div class="set-group">
+        {cats.map((c) => (
+          <button class="set-row" onClick={() => openSheet(CategoryEditor, { cat: c })}>
+            <span class="ibox sm" style={colorVars(c.color)}><Icon name={c.icon} size={17} /></span>
+            <span class="grow"><div class="t">{c.name}</div></span><Icon name="right" size={18} class="muted" />
+          </button>
+        ))}
+      </div>
+      <button class="link-btn" style="margin-top:14px" onClick={async () => { if (await confirmDialog({ title: '最初のカテゴリに戻しますか？', message: '追加したカテゴリは消えます（予定は残ります）。', ok: '戻す' })) updateSettings({ categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })) }); }}>最初の状態に戻す</button>
+    </Sheet>
+  );
+}
+function CategoryEditor(props) {
+  const o = props.cat;
+  const [c, setC] = useState(o ? { ...o } : { id: newId('c'), name: '', color: 'blue', icon: 'tag' });
+  const save = () => {
+    if (!c.name.trim()) { toast('名前を入力してください', { error: true }); return; }
+    const list = [...S.settings.categories];
+    const i = list.findIndex((x) => x.id === c.id);
+    const nc = { ...c, name: c.name.trim().slice(0, 12) };
+    if (i >= 0) list[i] = nc; else list.push(nc);
+    updateSettings({ categories: list.slice(0, 30) });
+    closeSheet();
+  };
+  const remove = async () => {
+    if (!(await confirmDialog({ title: `「${o.name}」を削除しますか？`, message: 'このカテゴリの予定は残ります（色はグレーになります）。', ok: '削除', danger: true }))) return;
+    updateSettings({ categories: S.settings.categories.filter((x) => x.id !== o.id) });
+    closeSheet();
+  };
+  return (
+    <Sheet {...props} title={o ? 'カテゴリを編集' : 'カテゴリを追加'} footer={<>{o && <button class="btn ic-only danger" onClick={remove} aria-label="削除"><Icon name="trash" size={20} /></button>}<button class="btn primary" onClick={save}>保存する</button></>}>
+      <div class="row" style="margin-bottom:14px"><span class="ibox" style={colorVars(c.color)}><Icon name={c.icon} /></span><input class="input grow" value={c.name} maxLength={12} placeholder="名前" onInput={(e) => setC({ ...c, name: e.currentTarget.value })} /></div>
+      <div class="field"><span class="lb">色</span><div class="color-pick">{COLOR_KEYS.map((k) => <button class={c.color === k ? 'on' : ''} style={{ '--c': pal(k).c }} onClick={() => setC({ ...c, color: k })} aria-label={pal(k).name} />)}</div></div>
+      <div class="field"><span class="lb">アイコン</span><div class="icon-pick" style={colorVars(c.color)}>{CATEGORY_ICONS.map((n) => <button class={c.icon === n ? 'on' : ''} onClick={() => setC({ ...c, icon: n })} aria-label={n}><Icon name={n} size={20} /></button>)}</div></div>
+    </Sheet>
+  );
+}
+
+// ---------- 誕生日・記念日 ----------
+function AnnivSheet(props) {
+  const today = todayLocal();
+  const list = Object.values(S.events).filter((e) => e.kind === 'anniv').map((e) => ({ e, n: nextAnniv(e, today) })).filter((x) => x.n).sort((a, b) => a.n.days - b.n.days);
+  return (
+    <Sheet {...props} title="誕生日・記念日" footer={<button class="btn primary" onClick={() => newEvent({ kind: 'anniv', date: today })}><Icon name="plus" size={18} />追加</button>}>
+      {list.length ? (
+        <div class="set-group">
+          {list.map(({ e, n }) => (
+            <button class="set-row" onClick={() => openEvent(e, n.date)}>
+              <span class="ibox sm" style={colorVars('rose')}><Icon name={annivType(e.meta && e.meta.annivType).icon} size={17} /></span>
+              <span class="grow"><div class="t">{e.busy ? '予定あり' : e.title}</div><div class="s">{parts(n.date)[1]}月{parts(n.date)[2]}日・{annivType(e.meta && e.meta.annivType).name}</div></span>
+              <span class="v" style="color:var(--rs-ink);font-weight:700">{n.days ? `あと${n.days}日` : '今日'}</span>
+            </button>
+          ))}
+        </div>
+      ) : <div class="empty">まだ登録がありません。<br />毎年くりかえし表示され、前もって通知できます。</div>}
+    </Sheet>
+  );
+}
+
+// ---------- 通知 ----------
+function pushState() {
+  const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!supported) return { ok: false, label: ios && !standalone ? 'ホーム画面に追加すると使えます' : 'この端末では使えません', ios, standalone };
+  if (Notification.permission === 'denied') return { ok: false, label: 'ブラウザの設定で通知がブロックされています', denied: true };
+  return { ok: true, label: Notification.permission === 'granted' && localStorage.getItem('mc2_push') ? 'オン' : 'オフ', on: Notification.permission === 'granted' && !!localStorage.getItem('mc2_push') };
+}
+const b64ToU8 = (b) => { const s = atob(b.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b.length + 3) % 4)); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+
+function NotifySheet(props) {
+  const [st, setSt] = useState(pushState());
+  const [busy, setBusy] = useState(false);
+  const p = S.settings.prefs;
+  const enable = async () => {
+    if (!S.me) { openAuth({ reason: '通知はサーバーから送るため、ログインが必要です。' }); return; }
+    setBusy(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('通知が許可されませんでした', { error: true }); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const { key } = await get('/api/push/key');
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) });
+      await post('/api/push/subscribe', { subscription: sub.toJSON() });
+      localStorage.setItem('mc2_push', '1');
+      toast('通知をオンにしました');
+    } catch (e) { errToast(e); } finally { setBusy(false); setSt(pushState()); }
+  };
+  const disable = async () => {
+    setBusy(true);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await post('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+      localStorage.removeItem('mc2_push');
+      toast('通知をオフにしました');
+    } catch (e) { errToast(e); } finally { setBusy(false); setSt(pushState()); }
+  };
+  const test = async () => { try { const r = await post('/api/push/test'); toast(r.sent ? 'テスト通知を送りました' : '送信先が見つかりません。いったんオフにしてからオンにしてください', { error: !r.sent }); } catch (e) { errToast(e); } };
+  const dn = p.defaultNotify || [];
+  return (
+    <Sheet {...props} title="通知">
+      {!st.ok ? (
+        <div class="notice warn"><Icon name="info" size={18} /><div>{st.ios && !st.standalone ? <>iPhone・iPadでは、Safariの共有ボタンから<b>「ホーム画面に追加」</b>したアプリで通知を受け取れます（iOS 16.4以降）。</> : st.denied ? 'ブラウザやOSの設定で、このサイトの通知を許可してください。' : 'この端末・ブラウザはプッシュ通知に対応していません。'}</div></div>
+      ) : (
+        <div class="set-group">
+          <label class="set-row"><span class="grow"><div class="t">この端末で通知を受け取る</div><div class="s">予定の前・記念日の前にお知らせします</div></span><Switch checked={!!st.on} onChange={(v) => !busy && (v ? enable() : disable())} /></label>
+          {st.on && <button class="set-row" onClick={test}><span class="grow"><div class="t">テスト通知を送る</div></span><Icon name="right" size={18} class="muted" /></button>}
+        </div>
+      )}
+      <div class="set-h" style="margin-top:20px">新しい予定の通知（初期設定）</div>
+      <div class="chips">{NOTIFY_TIMED.map((o) => <button class={'chip' + (dn.includes(o.v) ? ' on' : '')} onClick={() => updateSettings({ prefs: { defaultNotify: dn.includes(o.v) ? dn.filter((x) => x !== o.v) : [...dn, o.v] } })}>{o.l}</button>)}</div>
+      <p class="hint">予定ごとに変えることもできます。シフトの通知は、シフトのテンプレートで設定できます。</p>
+    </Sheet>
+  );
+}
+
+// ---------- ほかのカレンダーと連携 ----------
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function ExternalSheet(props) {
+  const [feed, setFeed] = useState(null);
+  const [subs, setSubs] = useState(null);
+  const [gst, setGst] = useState(null);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const me = S.me;
+  const load = () => {
+    if (!me) return;
+    get('/api/feed').then((r) => setFeed(r.url)).catch(() => setFeed(null));
+    get('/api/icsubs').then((r) => setSubs(r.subs)).catch(() => setSubs([]));
+    if (S.config.google) get('/api/google/status').then(setGst).catch(() => {});
+  };
+  useEffect(load, []);
+  const makeFeed = async () => { try { const r = await post('/api/feed'); setFeed(r.url); } catch (e) { errToast(e); } };
+  const stopFeed = async () => {
+    if (!(await confirmDialog({ title: '購読URLを無効にしますか？', message: 'このURLを登録したカレンダーアプリには、予定が表示されなくなります。', ok: '無効にする', danger: true }))) return;
+    try { await del('/api/feed'); setFeed(null); toast('購読URLを無効にしました'); } catch (e) { errToast(e); }
+  };
+  const addSub = async () => {
+    if (!url.trim()) return;
+    setBusy(true);
+    try {
+      const r = await post('/api/icsubs', { url: url.trim(), cat: 'private' });
+      setUrl('');
+      toast(r.ok ? `${r.count}件の予定を取り込みました` : r.error || '取り込めませんでした', { error: !r.ok });
+      load();
+      pull();
+    } catch (e) { errToast(e); } finally { setBusy(false); }
+  };
+  const subMenu = (s) => openMenu(s.name, [
+    { icon: 'refresh', label: '今すぐ更新', onClick: async () => { try { const r = await post(`/api/icsubs/${s.id}/sync`); toast(r.ok ? `${r.count}件を更新しました` : r.error || '更新できませんでした', { error: !r.ok }); load(); pull(); } catch (e) { errToast(e); } } },
+    { icon: 'trash', label: '取り込みをやめる（予定も消えます）', danger: true, onClick: async () => { try { await del(`/api/icsubs/${s.id}`); toast('取り込みをやめました'); load(); pull(); } catch (e) { errToast(e); } } },
+  ]);
+  const importFile = async (file) => {
+    try {
+      const text = await file.text();
+      const items = parseIcs(text, 3000);
+      if (!items.length) { toast('予定が見つかりませんでした', { error: true }); return; }
+      const byUid = new Map();
+      for (const e of Object.values(S.events)) if (isMine(e) && e.meta && e.meta.icsUid) byUid.set(e.meta.icsUid, e);
+      const evs = items.map((it) => {
+        const ex = it.uid ? byUid.get(String(it.uid).slice(0, 80)) : null;
+        return {
+          ...(ex || {}), id: ex ? ex.id : newId('i'), kind: 'event', title: it.title || '（無題）', date: it.date, endDate: it.endDate || it.date, allDay: !!it.allDay,
+          start: it.allDay ? '' : it.start, end: it.allDay ? '' : it.end, cat: (ex && ex.cat) || 'private', loc: it.loc || '', memo: it.memo || '',
+          rrule: it.rrule || null, exdates: it.exdates || [], vis: (ex && ex.vis) || 'private', groups: (ex && ex.groups) || [], busyGroups: (ex && ex.busyGroups) || [], members: (ex && ex.members) || [],
+          notify: (ex && ex.notify) || [], meta: { ...((ex && ex.meta) || {}), icsUid: it.uid ? String(it.uid).slice(0, 80) : undefined }, src: 'ics',
+        };
+      });
+      const upd = evs.filter((e) => S.events[e.id]).length;
+      if (!(await confirmDialog({ title: `${evs.length}件の予定を読み込みますか？`, message: `新規 ${evs.length - upd}件・更新 ${upd}件（同じ予定は重複しません）。自分だけの予定として登録します。`, ok: '読み込む' }))) return;
+      for (let i = 0; i < evs.length; i += 300) saveEvents(evs.slice(i, i + 300), { label: `${evs.length}件の予定を読み込みました`, undo: i === 0 && evs.length <= 300 });
+    } catch (e) { toast('ファイルを読み込めませんでした', { error: true }); }
+  };
+  const exportFile = () => {
+    const evs = Object.values(S.events).filter((e) => isMine(e) && e.src !== 'icsub' && e.src !== 'google');
+    download('minimum-calendar.ics', buildIcs(evs, 'ミニマムカレンダー', location.host), 'text/calendar');
+  };
+  const webcal = feed ? feed.replace(/^https:/, 'webcal:') : '';
+  return (
+    <Sheet {...props} title="ほかのカレンダーと連携">
+      <p class="hint" style="margin:0 2px 14px">連携しなくても、このアプリだけで使えます。</p>
+      <div class="set-h">このアプリの予定を、Apple・Googleカレンダーに表示</div>
+      {me ? (
+        <div class="set-group" style="padding:12px 14px">
+          {feed ? (
+            <>
+              <div class="url-box"><span class="u">{feed}</span><button class="btn xs" onClick={async () => (await copyText(feed)) && toast('URLをコピーしました')}><Icon name="copy" size={14} />コピー</button></div>
+              <div class="btn-row" style="margin-top:10px">
+                <a class="btn sm line" href={webcal}>Appleカレンダーに追加</a>
+                <a class="btn sm line" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noopener">Googleカレンダーに追加</a>
+              </div>
+              <label class="rowi" style="margin-top:6px"><span class="grow"><div class="ttl" style="font-size:.9rem">共有された予定も含める</div><div class="sub">オフのときは自分の予定だけ</div></span><Switch checked={!!S.settings.prefs.feedIncludeShared} onChange={(v) => updateSettings({ prefs: { feedIncludeShared: v } })} /></label>
+              <p class="hint">相手のカレンダーアプリが数時間おきに読み込みます（すぐには反映されません）。このURLを知っている人は予定を見られるので、他人に教えないでください。</p>
+              <div class="btn-row" style="margin-top:8px"><button class="btn xs" onClick={makeFeed}>URLを作り直す</button><button class="btn xs danger" onClick={stopFeed}>無効にする</button></div>
+            </>
+          ) : <button class="btn primary block" onClick={makeFeed}><Icon name="link" size={18} />購読URLをつくる</button>}
+        </div>
+      ) : <p class="hint">ログインすると使えます。</p>}
+
+      <div class="set-h" style="margin-top:20px">ほかのカレンダーの予定を取り込む（iCal URL）</div>
+      {me ? (
+        <div class="set-group" style="padding:12px 14px">
+          <div class="row"><input class="input grow" type="url" inputmode="url" placeholder="https://… または webcal://…" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /><button class="btn" onClick={addSub} disabled={busy || !url.trim()}>追加</button></div>
+          <p class="hint">Googleカレンダーの「iCal形式の非公開URL」や、iCloudの公開カレンダーのURLを貼り付けてください。30分ごとに自動で更新します（読み取りのみ）。</p>
+          {subs && subs.map((s) => (
+            <button class="rowi" onClick={() => subMenu(s)}>
+              <span class="ibox sm"><Icon name="calendar" size={16} /></span>
+              <span class="grow"><div class="ttl" style="font-size:.9rem">{s.name}</div><div class="sub">{s.lastError ? `エラー：${s.lastError}` : `${s.count || 0}件・${ago(s.lastSync)}に更新`}</div></span>
+              <Icon name="dots" size={18} class="muted" />
+            </button>
+          ))}
+        </div>
+      ) : <p class="hint">ログインすると使えます。</p>}
+
+      {S.config.google && me && (
+        <>
+          <div class="set-h" style="margin-top:20px">Googleカレンダー（アカウント連携）</div>
+          <div class="set-group" style="padding:12px 14px">
+            {gst && gst.connected ? (
+              <>
+                <p class="small" style="margin:0 0 8px">連携中・{gst.count}件・{ago(gst.lastSyncAt)}に更新{gst.lastError ? `（${gst.lastError}）` : ''}</p>
+                <div class="btn-row"><button class="btn sm" onClick={async () => { try { const r = await post('/api/google/sync'); toast(r.ok ? `${r.count}件を取り込みました` : r.error || '失敗しました', { error: !r.ok }); load(); pull(); } catch (e) { errToast(e); } }}>今すぐ更新</button>
+                  <button class="btn sm danger" onClick={async () => { try { await post('/api/google/disconnect'); toast('連携を解除しました'); load(); pull(); } catch (e) { errToast(e); } }}>連携を解除</button></div>
+              </>
+            ) : <a class="btn primary block" href="/api/google/connect">Googleアカウントで連携</a>}
+          </div>
+        </>
+      )}
+
+      <div class="set-h" style="margin-top:20px">ファイル（.ics）</div>
+      <div class="set-group">
+        <label class="set-row" style="position:relative;cursor:pointer"><span class="ibox sm"><Icon name="upload" size={17} /></span><span class="grow"><div class="t">.icsファイルを読み込む</div><div class="s">同じ予定を読み込んでも重複しません</div></span>
+          <input type="file" accept=".ics,text/calendar" style="position:absolute;inset:0;opacity:0" onChange={(e) => e.currentTarget.files[0] && importFile(e.currentTarget.files[0])} /></label>
+        <button class="set-row" onClick={exportFile}><span class="ibox sm"><Icon name="download" size={17} /></span><span class="grow"><div class="t">.icsファイルに書き出す</div><div class="s">自分の予定をすべて書き出します</div></span></button>
+      </div>
+    </Sheet>
+  );
+}

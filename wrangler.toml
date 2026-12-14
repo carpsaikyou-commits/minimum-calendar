@@ -1,0 +1,18 @@
+# ローカル開発用（本番デプロイは Cloudflare API から行う）
+name = "minimum-calendar-dev"
+main = "dist/worker.js"
+no_bundle = true
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[kv_namespaces]]
+binding = "MC"
+id = "local-mc"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "minimum-calendar-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[triggers]
+crons = ["*/5 * * * *"]

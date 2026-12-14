@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ミニマムカレンダー</title>
+<meta name="description" content="家族・友達・恋人と予定を共有できる、白基調のミニマルなカレンダー">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='white'/%3E%3Cg fill='none' stroke='%23111' stroke-width='3'%3E%3Crect x='18' y='24' width='64' height='58' rx='8'/%3E%3Cline x1='18' y1='40' x2='82' y2='40'/%3E%3Cline x1='32' y1='16' x2='32' y2='30'/%3E%3Cline x1='68' y1='16' x2='68' y2='30'/%3E%3C/g%3E%3Ccircle cx='62' cy='62' r='4.5' fill='%23111'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<meta name="theme-color" content="#ffffff">
+<style>
+:root{--bg:#ffffff;--card:#ffffff;--ink:#1a1a1a;--sub:#6f6f6f;--faint:#a8a8a8;--line:#e5e5e5;--line2:#eeeeee;--accent:#111111;--soft:#ffffff;--radius:16px;--shadow:0 10px 30px rgba(0,0,0,.05),0 2px 6px rgba(0,0,0,.03)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{font-size:16px}
+body{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;padding-bottom:env(safe-area-inset-bottom)}
+.serif{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif}
+.brandname{font-size:1.18rem;font-weight:600;letter-spacing:.04em}
+header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line2)}
+.hwrap{max-width:760px;margin:0 auto;padding:14px 20px 10px;display:flex;align-items:center;gap:12px}
+.brand{width:38px;height:38px;flex:none}
+h1{font-size:1.28rem;font-weight:600;letter-spacing:.14em}
+.hsub{font-size:.68rem;color:var(--faint);letter-spacing:.22em;margin-top:1px}
+#authBadge{margin-left:auto;font-size:.72rem;color:var(--sub);text-align:right;line-height:1.4}
+nav.tabs{max-width:760px;margin:0 auto;padding:0 14px;display:flex;gap:2px}
+nav.tabs button{flex:1;background:none;border:none;border-bottom:2px solid transparent;padding:9px 2px;font-size:.82rem;color:var(--sub);cursor:pointer;letter-spacing:.06em;font-family:inherit}
+nav.tabs button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+main{max-width:760px;margin:0 auto;padding:18px 16px 90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
+.card h2{font-size:1.02rem;font-weight:600;letter-spacing:.1em;margin-bottom:10px}
+.card h3{font-size:.9rem;font-weight:600;letter-spacing:.08em;margin:14px 0 8px}
+.small{font-size:.78rem;color:var(--sub)}
+.tiny{font-size:.7rem;color:var(--faint)}
+button.btn{background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:999px;padding:9px 20px;font-size:.85rem;cursor:pointer;font-family:inherit;letter-spacing:.05em}
+button.btn.sub{background:#fff;color:var(--ink);border-color:#cfcfcf}
+button.btn.ghost{background:none;border:none;color:var(--sub);padding:6px 10px}
+button.btn:disabled{opacity:.4}
+input,select,textarea{width:100%;border:1px solid #d9d9d9;border-radius:10px;padding:10px 12px;font-size:.92rem;font-family:inherit;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid #111;outline-offset:1px}
+label.fl{display:block;font-size:.74rem;color:var(--sub);letter-spacing:.08em;margin:12px 0 5px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.monthbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.monthbar .mtitle{font-size:1.3rem;letter-spacing:.12em}
+.iconbtn{background:#fff;border:1px solid var(--line);width:36px;height:36px;border-radius:50%;font-size:1rem;cursor:pointer;color:var(--ink);flex:none}
+.gfilter{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.chip{border:1px solid #d9d9d9;background:#fff;border-radius:999px;padding:5px 13px;font-size:.76rem;cursor:pointer;color:var(--sub);font-family:inherit}
+.chip.on{background:#111;color:#fff;border-color:#111}
+table.cal{width:100%;border-collapse:collapse;table-layout:fixed}
+table.cal th{font-size:.68rem;color:var(--faint);font-weight:500;padding:6px 0;letter-spacing:.15em}
+table.cal th:first-child{color:#b0563f}table.cal th:last-child{color:#4d6480}
+table.cal td{border-top:1px solid var(--line2);vertical-align:top;height:78px;padding:5px 5px 4px;cursor:pointer;position:relative}
+table.cal td.out{opacity:.32}
+table.cal td.sel{background:#ffffff;box-shadow:inset 0 0 0 1.5px #111;border-radius:6px}
+table.cal td .dnum{font-size:.78rem;font-weight:600;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px}
+table.cal td.today .dnum{background:#111;color:#fff;border-radius:50%}
+table.cal td.sun .dnum{color:#b0563f}table.cal td.sat .dnum{color:#4d6480}
+.ev{font-size:.6rem;line-height:1.35;border-radius:4px;padding:1.5px 4px;margin-top:2.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+.ev.anniv{background:#fff!important;color:#8a6d1f!important;border:1px solid #ddd3ae;font-weight:600}
+.freeTag{position:absolute;top:5px;right:6px;font-size:.56rem;color:#b9b7ae;letter-spacing:.08em}
+td.freeHi{background:#f3f7f1}
+.more{font-size:.58rem;color:var(--faint);margin-top:1px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.68rem;color:var(--sub);margin-top:10px}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:#ccc;vertical-align:0}
+.legend .l-free::before{background:#eef3ec;border:1px solid #d5ddcf}
+.legend .l-anniv::before{background:#fff;border:1px solid #ddd3ae}
+.switch{display:inline-flex;align-items:center;gap:7px;font-size:.76rem;color:var(--sub);cursor:pointer;user-select:none}
+.switch input{width:auto;accent-color:#111}
+.daylist .item,.uplist .item{display:flex;gap:12px;padding:11px 2px;border-top:1px solid var(--line2);cursor:pointer;align-items:baseline}
+.item:first-of-type{border-top:none}
+.item .tm{font-size:.76rem;color:var(--sub);white-space:nowrap;min-width:86px}
+.item .tt{font-weight:600;font-size:.92rem}
+.item .meta{font-size:.72rem;color:var(--faint)}
+.gdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.badge{display:inline-block;font-size:.64rem;border:1px solid #ddd3ae;color:#8a6d1f;border-radius:999px;padding:1px 8px;margin-left:7px;vertical-align:2px;background:#ffffff}
+.badge.soon{border-color:#c96f4a;color:#b0563f;background:#ffffff;font-weight:700}
+.remind{border:1px solid var(--line);background:#ffffff}
+.remind h2{color:#6d5c14}
+.remind .ritem{padding:7px 0;border-top:1px solid var(--line2);font-size:.86rem}
+.remind .ritem:first-of-type{border-top:none}
+.remind .when{font-size:.7rem;font-weight:700;letter-spacing:.1em;color:#b0563f;margin-right:8px}
+.remind .when.today{color:#111}
+.gcard{border:1px solid var(--line);border-radius:14px;padding:15px;margin-bottom:12px;background:#fff}
+.gcard .ghead{display:flex;align-items:center;gap:8px}
+.gcard .gname{font-weight:700;font-size:1rem;letter-spacing:.06em}
+.member{display:inline-block;background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 6px 3px 11px;font-size:.74rem;margin:3px 4px 0 0}
+.member button{border:none;background:none;color:var(--faint);cursor:pointer;font-size:.8rem;padding:0 4px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;z-index:50;align-items:flex-end;justify-content:center}
+.modal.open{display:flex}
+.sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:22px 20px 30px}
+@media(min-width:640px){.modal{align-items:center}.sheet{border-radius:20px}}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#111;color:#fff;padding:10px 20px;border-radius:999px;font-size:.82rem;opacity:0;pointer-events:none;transition:.25s;z-index:99;max-width:88vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.fab{position:fixed;right:18px;bottom:22px;width:56px;height:56px;border-radius:50%;background:#111;color:#fff;font-size:1.7rem;border:none;box-shadow:0 12px 26px rgba(0,0,0,.22);cursor:pointer;z-index:40;line-height:1}
+.err{color:#b3261e;font-size:.8rem;min-height:1.2em;margin-top:6px}
+.ok{color:#2e6b34;font-size:.8rem;min-height:1.2em;margin-top:6px}
+.kv{display:flex;justify-content:space-between;font-size:.82rem;padding:6px 0;border-top:1px solid var(--line2)}
+.kv:first-of-type{border-top:none}
+.hidden{display:none!important}
+footer{max-width:760px;margin:0 auto;padding:0 20px 40px;color:var(--faint);font-size:.7rem;letter-spacing:.1em;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="hwrap">
+    <svg class="brand" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="white"/><g fill="none" stroke="#111" stroke-width="3"><rect x="18" y="24" width="64" height="58" rx="8"/><line x1="18" y1="40" x2="82" y2="40"/><line x1="32" y1="16" x2="32" y2="30"/><line x1="68" y1="16" x2="68" y2="30"/></g><g stroke="#d5d5d5" stroke-width="2.5"><line x1="28" y1="54" x2="72" y2="54"/><line x1="28" y1="74" x2="52" y2="74"/></g><circle cx="62" cy="64" r="4.5" fill="#111"/></svg>
+    <div>
+      <h1 class="brandname">Minimum Calendar</h1>
+    </div>
+    <div id="authBadge">読み込み中…</div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="cal" class="on">カレンダー</button>
+    <button data-tab="up">これからの予定</button>
+    <button data-tab="groups">共有グループ</button>
+    <button data-tab="link">連携・アカウント</button>
+  </nav>
+</header>
+
+<main>
+  <!-- CALENDAR TAB -->
+  <section id="tab-cal">
+    <div id="remindBox"></div>
+    <div class="card">
+      <div class="monthbar">
+        <button class="iconbtn" id="prevM" aria-label="前の月">‹</button>
+        <div class="mtitle serif" id="mTitle"></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn sub" id="todayBtn" style="padding:6px 14px;font-size:.76rem">今日</button>
+          <button class="iconbtn" id="nextM" aria-label="次の月">›</button>
+        </div>
+      </div>
+      <div class="gfilter" id="gFilter"></div>
+      <table class="cal" id="calTable"></table>
+      <div class="legend">
+        <span class="l-free">空き日＝予定が入っていない日</span>
+        <span class="l-anniv">誕生日・記念日</span>
+        <label class="switch"><input type="checkbox" id="freeHi"> 空き日を強調する</label>
+      </div>
+    </div>
+    <div class="card daylist">
+      <h2 class="serif" id="dayTitle"></h2>
+      <div id="dayEvents"></div>
+      <button class="btn" id="addEvBtn" style="margin-top:12px">＋ この日の予定を追加</button>
+    </div>
+  </section>
+
+  <!-- UPCOMING TAB -->
+  <section id="tab-up" class="hidden">
+    <div class="card uplist">
+      <h2 class="serif">これからの予定</h2>
+      <p class="small">今日以降の予定と、近づく誕生日・記念日（毎年自動表示）です。</p>
+      <div id="upList" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- GROUPS TAB -->
+  <section id="tab-groups" class="hidden">
+    <div class="card">
+      <h2 class="serif">共有グループ</h2>
+      <p class="small">家族・友達・恋人など、相手ごとに予定を分けて共有できます。予定はグループ単位で見える範囲が決まります。</p>
+      <div id="groupList" style="margin-top:12px"></div>
+      <div class="row" style="margin-top:6px">
+        <input id="newGroupName" placeholder="新しいグループ名（例：仕事）">
+        <button class="btn" id="addGroupBtn" style="flex:0 0 auto">追加</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2 class="serif">誕生日・記念日</h2>
+      <p class="small">登録すると、そのグループのカレンダーに毎年自動で表示されます。近づくと上部のお知らせと「これからの予定」にも出ます。</p>
+      <div id="annivList" style="margin-top:8px"></div>
+      <label class="fl">グループ</label>
+      <select id="annivGroup"></select>
+      <div class="row">
+        <div><label class="fl">名前・タイトル</label><input id="annivTitle" placeholder="例：恋人の誕生日／付き合った記念日"></div>
+        <div><label class="fl">種類</label><select id="annivKind"><option>誕生日</option><option>記念日</option><option>その他</option></select></div>
+      </div>
+      <div class="row">
+        <div><label class="fl">月</label><select id="annivMonth"></select></div>
+        <div><label class="fl">日</label><select id="annivDay"></select></div>
+      </div>
+      <button class="btn" id="addAnnivBtn" style="margin-top:14px">登録する</button>
+    </div>
+    <div class="card">
+      <h2 class="serif">みんなで共有（招待コード）</h2>
+      <p class="small">ログインすると、家族や恋人と「同じデータ」を共有できます。コードを作った人のカレンダーに、相手がコードで参加する形です。</p>
+      <div id="householdBox" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <!-- LINK / ACCOUNT TAB -->
+  <section id="tab-link" class="hidden">
+    <div class="card">
+      <h2 class="serif">アカウント</h2>
+      <div id="authBox"></div>
+    </div>
+    <div class="card">
+      <h2 class="serif">データの保存</h2>
+      <div id="dataStatus"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn sub" id="reloadDataBtn">サーバーから読み直す</button>
+        <button class="btn sub" id="saveDataBtn">今すぐ保存する</button>
+      </div>
+      <p class="tiny" style="margin-top:10px">予定・グループ・記念日はサーバーに保存されます（ログイン時）。タブを閉じても消えません。表示していた月・選択日・タブはこの端末に記憶します。ログインしていない間はこの端末内に保存されます。</p>
+    </div>
+    <div class="card">
+      <h2 class="serif">Googleカレンダー連携</h2>
+      <div id="googleBox"></div>
+    </div>
+    <div class="card">
+      <h2 class="serif">他のカレンダーとの連携</h2>
+      <h3>iPhone標準カレンダー / Googleカレンダーへ書き出し（.ics）</h3>
+      <p class="small">.icsファイルはiPhoneの標準カレンダーやGoogleカレンダーにそのまま取り込めます。</p>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sub" id="exportAllBtn">全体を書き出す</button>
+      </div>
+      <div id="exportGroups" style="margin-top:8px"></div>
+      <h3>他のカレンダーから取り込み（.ics）</h3>
+      <label class="fl">取り込み先グループ</label>
+      <select id="importGroup"></select>
+      <label class="fl">.icsファイル</label>
+      <input type="file" id="importFile" accept=".ics,text/calendar">
+      <p class="tiny" style="margin-top:8px">GoogleカレンダーやiPhoneカレンダーから書き出した.icsを取り込むと、このアプリに予定が追加されます。各予定から「Googleカレンダーに追加」もできます（予定の詳細から）。</p>
+      <p class="tiny" style="margin-top:10px">※ Googleカレンダーの予定は、上の「Googleカレンダー連携」から接続すると自動で取り込まれます（読み取り専用の同期です）。このアプリで作った予定をGoogleカレンダーへ送る場合は、各予定の「Googleカレンダーに追加」か、.ics書き出しを使ってください。</p>
+    </div>
+    <div class="card">
+      <h2 class="serif">リマインドについて</h2>
+      <p class="small">この公開版ではプッシュ通知は送りません。その代わり、アプリを開いたときに「今日・明日」の予定と、7日以内に近づいた誕生日・記念日をカレンダー画面の上部にまとめてお知らせします。</p>
+    </div>
+  </section>
+</main>
+
+<footer>MINIMUM CALENDAR — calendar.rikutotakemoto.com<br><a href="/privacy" style="color:inherit">プライバシーポリシー</a></footer>
+<button class="fab" id="fab" aria-label="予定を追加">＋</button>
+
+<!-- EVENT MODAL -->
+<div class="modal" id="evModal">
+  <div class="sheet">
+    <h2 class="serif" id="evModalTitle" style="letter-spacing:.1em">予定を追加</h2>
+    <input type="hidden" id="evId">
+    <label class="fl">タイトル</label>
+    <input id="evTitle" placeholder="予定のタイトル">
+    <label class="fl">グループ（共有先）</label>
+    <select id="evGroup"></select>
+    <label class="fl">日付</label>
+    <input type="date" id="evDate">
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="evAllDay"> 終日</label>
+    <div class="row" id="evTimeRow">
+      <div><label class="fl">開始</label><input type="time" id="evStart" value="10:00"></div>
+      <div><label class="fl">終了</label><input type="time" id="evEnd" value="11:00"></div>
+    </div>
+    <label class="fl">場所</label>
+    <input id="evLoc" placeholder="場所（任意）">
+    <label class="fl">メモ</label>
+    <textarea id="evMemo" rows="2" placeholder="メモ（任意）"></textarea>
+    <div class="err" id="evErr"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button class="btn" id="evSaveBtn">保存する</button>
+      <button class="btn sub" id="evCancelBtn">キャンセル</button>
+      <button class="btn sub hidden" id="evGoogleBtn">Googleカレンダーに追加</button>
+      <button class="btn sub hidden" id="evIcsBtn">.ics書き出し</button>
+      <button class="btn sub hidden" id="evDelBtn" style="color:#b3261e;border-color:#e3b6b2">削除</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const LS_DATA="mc_data_v1", LS_UI="mc_ui_v1", LS_REMIND="mc_remind_dismiss";
+const GRAY=["#222222","#6f6f6f","#a8a8a8","#4d6480","#b0563f","#8a6d1f"];
+let uid=()=> (crypto.randomUUID?crypto.randomUUID():"id"+Date.now()+Math.random().toString(16).slice(2));
+function defaultData(){return{
+  groups:[
+    {id:"g-family",name:"家族",color:"#222222",members:[]},
+    {id:"g-friends",name:"友達",color:"#6f6f6f",members:[]},
+    {id:"g-girlfriend",name:"恋人",color:"#b0563f",members:[]}
+  ],
+  events:[], anniversaries:[] };}
+let data=loadData();
+let me=null, serverUpdatedAt=null;
+let ui=loadUI();
+function migrateData(d){ if(d&&Array.isArray(d.groups)){ for(const g of d.groups){ if(g.id==="g-girlfriend"&&g.name==="\u5f7c\u5973") g.name="恋人"; } } return d; }
+function loadData(){ try{const r=localStorage.getItem(LS_DATA); if(r){const d=JSON.parse(r); if(d&&Array.isArray(d.groups)&&Array.isArray(d.events)){d.anniversaries=d.anniversaries||[]; return migrateData(d);}}}catch(e){} return defaultData(); }
+function loadUI(){ const t=new Date(); const base={tab:"cal",y:t.getFullYear(),m:t.getMonth(),sel:ymd(t),filter:"all",freeHi:false}; try{const r=localStorage.getItem(LS_UI); if(r) return Object.assign(base,JSON.parse(r));}catch(e){} return base; }
+function persist(){ localStorage.setItem(LS_DATA,JSON.stringify(data)); scheduleSync(); renderDataStatus(); }
+function persistUI(){ localStorage.setItem(LS_UI,JSON.stringify(ui)); }
+function pad(n){return String(n).padStart(2,"0")}
+function ymd(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
+function parseYmd(s){const[a,b,c]=s.split("-").map(Number);return new Date(a,b-1,c)}
+function fmtDate(s){const d=parseYmd(s);return (d.getMonth()+1)+"/"+d.getDate()+"（"+"日月火水木金土"[d.getDay()]+"）"}
+function todayStr(){return ymd(new Date())}
+function addDays(s,n){const d=parseYmd(s);d.setDate(d.getDate()+n);return ymd(d)}
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400)}
+function groupById(id){return data.groups.find(g=>g.id===id)||data.groups[0]}
+function visibleEvents(){return ui.filter==="all"?data.events:data.events.filter(e=>e.groupId===ui.filter)}
+function visibleAnnivs(){return ui.filter==="all"?data.anniversaries:data.anniversaries.filter(a=>a.groupId===ui.filter)}
+
+/* ---------- anniversaries ---------- */
+function annivDateInYear(a,year){ let d=new Date(year,a.month-1,a.day); if(d.getMonth()!==a.month-1){ d=new Date(year,a.month-1+1,0);} return d; }
+function annivOccurrencesInMonth(y,m){ const out=[]; for(const a of visibleAnnivs()){ const d=annivDateInYear(a,y); if(d.getFullYear()===y&&d.getMonth()===m) out.push({a,date:ymd(d)}); } return out; }
+function nextAnniv(a){ const now=new Date(); const t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()); let d=annivDateInYear(a,now.getFullYear()); if(d<t0) d=annivDateInYear(a,now.getFullYear()+1); const days=Math.round((d-t0)/86400000); return {date:ymd(d),days}; }
+
+/* ---------- reminders ---------- */
+function renderReminders(){
+  const box=$("#remindBox"); const today=todayStr(), tomorrow=addDays(today,1);
+  const evs=data.events.filter(e=>e.date===today||e.date===tomorrow).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+  const anns=data.anniversaries.map(a=>({a,n:nextAnniv(a)})).filter(x=>x.n.days<=7).sort((x,y)=>x.n.days-y.n.days);
+  if(!evs.length&&!anns.length){ box.innerHTML=""; return; }
+  if(localStorage.getItem(LS_REMIND)===today){ box.innerHTML=""; return; }
+  let h='<div class="card remind"><h2 class="serif">リマインド</h2>';
+  for(const e of evs){ const g=groupById(e.groupId); h+='<div class="ritem"><span class="when '+(e.date===today?"today":"")+'">'+(e.date===today?"今日":"明日")+'</span><span class="gdot" style="background:'+g.color+'"></span><b>'+esc(e.title)+'</b> <span class="small">'+(e.allDay?"終日":esc(e.start)+"〜"+esc(e.end))+'・'+esc(g.name)+'</span></div>'; }
+  for(const x of anns){ const g=groupById(x.a.groupId); h+='<div class="ritem"><span class="when">'+(x.n.days===0?"今日！":x.n.days+"日後")+'</span><span class="gdot" style="background:'+g.color+'"></span><b>'+esc(x.a.title)+'</b> <span class="small">'+esc(x.a.kind)+'・'+fmtDate(x.n.date)+'・'+esc(g.name)+'</span></div>'; }
+  h+='<div style="margin-top:10px"><button class="btn sub" id="remindOk" style="padding:6px 16px;font-size:.76rem">確認しました</button></div></div>';
+  box.innerHTML=h;
+  $("#remindOk").onclick=()=>{ localStorage.setItem(LS_REMIND,today); box.innerHTML=""; };
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+/* ---------- calendar ---------- */
+function renderFilter(){
+  const f=$("#gFilter"); let h='<button class="chip'+(ui.filter==="all"?" on":"")+'" data-f="all">すべて</button>';
+  for(const g of data.groups) h+='<button class="chip'+(ui.filter===g.id?" on":"")+'" data-f="'+g.id+'"><span class="gdot" style="background:'+g.color+'"></span>'+esc(g.name)+'</button>';
+  f.innerHTML=h; f.querySelectorAll("button").forEach(b=>b.onclick=()=>{ui.filter=b.dataset.f;persistUI();render();});
+}
+function renderCal(){
+  const y=ui.y,m=ui.m; $("#mTitle").textContent=y+"年 "+(m+1)+"月";
+  const first=new Date(y,m,1), startDay=first.getDay(), dim=new Date(y,m+1,0).getDate(), prevDim=new Date(y,m,0).getDate();
+  const annMap={}; for(const o of annivOccurrencesInMonth(y,m)){ (annMap[o.date]=annMap[o.date]||[]).push(o.a); }
+  const evMap={}; for(const e of visibleEvents()){ (evMap[e.date]=evMap[e.date]||[]).push(e); }
+  let cells=[];
+  for(let i=0;i<42;i++){ const dayNum=i-startDay+1; let dstr,out=false;
+    if(dayNum<1){ dstr=ymd(new Date(y,m-1,prevDim+dayNum)); out=true; }
+    else if(dayNum>dim){ dstr=ymd(new Date(y,m+1,dayNum-dim)); out=true; }
+    else dstr=ymd(new Date(y,m,dayNum));
+    cells.push({dstr,out,dow:i%7});
+    if(i>=35 && parseYmd(cells[35].dstr).getMonth()!==m && dayNum>dim) break;
+  }
+  // trim trailing full week if next month only
+  while(cells.length>35 && cells.slice(35).every(c=>c.out)) cells=cells.slice(0,35);
+  let h="<tr>"+"日月火水木金土".split("").map(c=>"<th>"+c+"</th>").join("")+"</tr><tr>";
+  cells.forEach((c,idx)=>{
+    const evs=(evMap[c.dstr]||[]).slice().sort((a,b)=>(a.start||"").localeCompare(b.start||""));
+    const anns=annMap[c.dstr]||[];
+    const isFree=!evs.length&&!anns.length&&!c.out;
+    const cls=[c.out?"out":"", c.dstr===todayStr()?"today":"", c.dstr===ui.sel?"sel":"", c.dow===0?"sun":"", c.dow===6?"sat":"", (isFree&&ui.freeHi)?"freeHi":""].join(" ");
+    h+='<td class="'+cls+'" data-d="'+c.dstr+'"><span class="dnum">'+parseYmd(c.dstr).getDate()+'</span>'+(isFree?'<span class="freeTag">空き</span>':"");
+    for(const a of anns.slice(0,1)) h+='<div class="ev anniv">'+esc(a.kind==="誕生日"?"🎂".slice(0,0):"")+esc(a.title)+'</div>';
+    for(const e of evs.slice(0,anns.length?1:2)){ const g=groupById(e.groupId); h+='<div class="ev" style="background:'+g.color+'">'+esc(e.title)+'</div>'; }
+    const extra=evs.length+anns.length-(anns.length?1:0)-(anns.length?1:2);
+    if(extra>0) h+='<div class="more">+'+extra+'件</div>';
+    h+="</td>"; if(idx%7===6&&idx<cells.length-1) h+="</tr><tr>";
+  });
+  h+="</tr>"; $("#calTable").innerHTML=h;
+  $$("#calTable td").forEach(td=>td.onclick=()=>{ ui.sel=td.dataset.d; const d=parseYmd(ui.sel); if(d.getMonth()!==ui.m||d.getFullYear()!==ui.y){ui.y=d.getFullYear();ui.m=d.getMonth();} persistUI(); render(); });
+  renderDay();
+}
+function eventRow(e,showDate){
+  const g=groupById(e.groupId);
+  const badge=e.source==="google"?'<span class="badge">Google</span>':"";
+  return '<div class="item" data-ev="'+e.id+'"><div class="tm">'+(showDate?fmtDate(e.date)+" ":"")+(e.allDay?"終日":esc(e.start)+"〜"+esc(e.end))+'</div><div><span class="tt"><span class="gdot" style="background:'+g.color+'"></span>'+esc(e.title)+'</span>'+badge+'<div class="meta">'+(e.source==="google"?"Googleカレンダー":esc(g.name))+(e.location?" ・ "+esc(e.location):"")+'</div></div></div>';
+}
+function renderDay(){
+  const sel=ui.sel; $("#dayTitle").textContent=fmtDate(sel)+(sel===todayStr()?" ・ 今日":"");
+  const evs=data.events.filter(e=>e.date===sel).sort((a,b)=>(a.start||"").localeCompare(b.start||""));
+  const anns=data.anniversaries.filter(a=>{ const d=annivDateInYear(a,parseYmd(sel).getFullYear()); return ymd(d)===sel; });
+  let h="";
+  for(const a of anns){ const g=groupById(a.groupId); h+='<div class="item"><div class="tm">毎年</div><div><span class="tt"><span class="gdot" style="background:'+g.color+'"></span>'+esc(a.title)+'</span><span class="badge">'+esc(a.kind)+'</span><div class="meta">'+esc(g.name)+'</div></div></div>'; }
+  for(const e of evs) h+=eventRow(e,false);
+  if(!evs.length&&!anns.length) h='<p class="small" style="padding:10px 0">この日の予定はありません（空き日です）。</p>';
+  $("#dayEvents").innerHTML=h;
+  $$("#dayEvents .item[data-ev]").forEach(el=>el.onclick=()=>openEvent(el.dataset.ev));
+}
+function renderUpcoming(){
+  const today=todayStr();
+  const evs=data.events.filter(e=>e.date>=today).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).slice(0,60);
+  const anns=data.anniversaries.map(a=>({a,n:nextAnniv(a)})).sort((x,y)=>x.n.days-y.n.days);
+  let h="";
+  for(const e of evs) h+=eventRow(e,true);
+  if(anns.length){ h+='<h3 style="margin-top:16px">近づく誕生日・記念日</h3>';
+    for(const x of anns){ const g=groupById(x.a.groupId); h+='<div class="item"><div class="tm">'+fmtDate(x.n.date)+'</div><div><span class="tt"><span class="gdot" style="background:'+g.color+'"></span>'+esc(x.a.title)+'</span><span class="badge'+(x.n.days<=7?" soon":"")+'">'+(x.n.days===0?"今日！":"あと"+x.n.days+"日")+'</span><div class="meta">'+esc(x.a.kind)+'・'+esc(g.name)+'・毎年自動表示</div></div></div>'; } }
+  if(!evs.length&&!anns.length) h='<p class="small" style="padding:10px 0">これからの予定はまだありません。</p>';
+  $("#upList").innerHTML=h;
+  $$("#upList .item[data-ev]").forEach(el=>el.onclick=()=>openEvent(el.dataset.ev));
+}
+
+/* ---------- groups & anniversaries UI ---------- */
+function renderGroups(){
+  const gl=$("#groupList"); let h="";
+  data.groups.forEach((g,gi)=>{
+    h+='<div class="gcard"><div class="ghead"><span class="gdot" style="background:'+g.color+';width:12px;height:12px"></span><span class="gname">'+esc(g.name)+'</span>'
+      +'<span style="margin-left:auto;display:flex;gap:4px">'
+      + GRAY.map(c=>'<button data-recolor="'+g.id+':'+c+'" title="色を変更" style="width:18px;height:18px;border-radius:50%;border:1px solid #ccc;background:'+c+';cursor:pointer;padding:0"></button>').join("")
+      +'</span></div>'
+      +'<div style="margin-top:6px">'+(g.members.length? g.members.map(m=>'<span class="member">'+esc(m)+'<button data-delmember="'+g.id+':'+esc(m)+'" aria-label="削除">×</button></span>').join("") : '<span class="tiny">メンバー未登録</span>')+'</div>'
+      +'<div class="row" style="margin-top:9px"><input data-memberinput="'+g.id+'" placeholder="メンバー名を追加（例：母）"><button class="btn sub" data-addmember="'+g.id+'" style="flex:0 0 auto;padding:8px 16px;font-size:.8rem">追加</button></div>'
+      +'<div style="margin-top:9px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sub" data-rename="'+g.id+'" style="padding:6px 14px;font-size:.76rem">名前を変更</button>'
+      +'<button class="btn sub" data-exportg="'+g.id+'" style="padding:6px 14px;font-size:.76rem">このグループを.ics書き出し</button>'
+      +(data.groups.length>1?'<button class="btn sub" data-delgroup="'+g.id+'" style="padding:6px 14px;font-size:.76rem;color:#b3261e;border-color:#e3b6b2">グループを削除</button>':"")
+      +'</div></div>';
+  });
+  gl.innerHTML=h;
+  gl.querySelectorAll("[data-addmember]").forEach(b=>b.onclick=()=>{ const inp=gl.querySelector('[data-memberinput="'+b.dataset.addmember+'"]'); const v=inp.value.trim(); if(!v) return; groupById(b.dataset.addmember).members.push(v); inp.value=""; persist(); render(); toast("メンバーを追加しました"); });
+  gl.querySelectorAll("[data-delmember]").forEach(b=>b.onclick=()=>{ const [gid,name]=b.dataset.delmember.split(":"); const g=groupById(gid); g.members=g.members.filter(m=>m!==name); persist(); render(); });
+  gl.querySelectorAll("[data-recolor]").forEach(b=>b.onclick=()=>{ const [gid,c]=b.dataset.recolor.split(":"); groupById(gid).color=c; persist(); render(); });
+  gl.querySelectorAll("[data-rename]").forEach(b=>b.onclick=()=>{ const g=groupById(b.dataset.rename); const v=prompt("グループ名",g.name); if(v&&v.trim()){ g.name=v.trim(); persist(); render(); toast("名前を変更しました"); } });
+  gl.querySelectorAll("[data-delgroup]").forEach(b=>b.onclick=()=>{ const g=groupById(b.dataset.delgroup); if(!confirm("グループ「"+g.name+"」とその予定・記念日を削除しますか？")) return; data.groups=data.groups.filter(x=>x.id!==g.id); data.events=data.events.filter(e=>e.groupId!==g.id); data.anniversaries=data.anniversaries.filter(a=>a.groupId!==g.id); if(ui.filter===g.id) ui.filter="all"; persist(); render(); });
+  gl.querySelectorAll("[data-exportg]").forEach(b=>b.onclick=()=>downloadIcs(data.events.filter(e=>e.groupId===b.dataset.exportg), groupById(b.dataset.exportg).name));
+  // anniversaries list
+  const al=$("#annivList");
+  if(!data.anniversaries.length) al.innerHTML='<p class="tiny">まだ登録がありません。</p>';
+  else al.innerHTML=data.anniversaries.map(a=>{ const g=groupById(a.groupId); const n=nextAnniv(a); return '<div class="kv"><span><span class="gdot" style="background:'+g.color+'"></span>'+esc(a.title)+' <span class="small">（'+esc(a.kind)+'・'+a.month+'月'+a.day+'日・'+esc(g.name)+'）</span></span><span><span class="badge'+(n.days<=7?" soon":"")+'">あと'+n.days+'日</span> <button class="btn ghost" data-delanniv="'+a.id+'">削除</button></span></div>'; }).join("");
+  al.querySelectorAll("[data-delanniv]").forEach(b=>b.onclick=()=>{ data.anniversaries=data.anniversaries.filter(a=>a.id!==b.dataset.delanniv); persist(); render(); });
+  // selects
+  const opts=data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join("");
+  $("#annivGroup").innerHTML=opts; $("#importGroup").innerHTML=opts; $("#evGroup").innerHTML=opts;
+  $("#exportGroups").innerHTML=data.groups.map(g=>'<button class="btn sub" data-exp2="'+g.id+'" style="margin:0 6px 6px 0;padding:7px 14px;font-size:.78rem">'+esc(g.name)+'を書き出す</button>').join("");
+  $("#exportGroups").querySelectorAll("[data-exp2]").forEach(b=>b.onclick=()=>downloadIcs(data.events.filter(e=>e.groupId===b.dataset.exp2), groupById(b.dataset.exp2).name));
+  renderHousehold();
+}
+
+/* ---------- household sharing ---------- */
+async function api(path,opt){ const r=await fetch(path,Object.assign({headers:{"content-type":"application/json"}},opt||{})); let j=null; try{j=await r.json()}catch(e){} return {status:r.status,j}; }
+async function renderHousehold(){
+  const box=$("#householdBox"); if(!box) return;
+  if(!me){ box.innerHTML='<p class="small">利用にはログインが必要です（「連携・アカウント」タブ）。</p>'; return; }
+  const {j}=await api("/api/household");
+  if(j&&j.code){ box.innerHTML='<div class="kv"><span>招待コード</span><b style="letter-spacing:.2em">'+esc(j.code)+'</b></div><div class="kv"><span>参加メンバー</span><span>'+j.members.map(esc).join("、")+'</span></div><button class="btn sub" id="hhLeave" style="margin-top:10px">共有から退出する</button>';
+    $("#hhLeave").onclick=async()=>{ if(!confirm("共有から退出しますか？（共有データは相手側に残ります）")) return; await api("/api/household/leave",{method:"POST",body:"{}"}); await pullServer(true); render(); toast("退出しました"); };
+  } else {
+    box.innerHTML='<div class="row"><button class="btn" id="hhCreate">招待コードを作る</button></div>'
+      +'<label class="fl">コードで参加する</label><div class="row"><input id="hhCode" placeholder="招待コード（6文字）" style="text-transform:uppercase"><button class="btn sub" id="hhJoin" style="flex:0 0 auto">参加</button></div><div class="err" id="hhErr"></div>';
+    $("#hhCreate").onclick=async()=>{ const r=await api("/api/household/create",{method:"POST",body:"{}"}); if(r.status===200){ await pullServer(true); render(); toast("招待コードを作りました"); } };
+    $("#hhJoin").onclick=async()=>{ const code=$("#hhCode").value.trim(); const r=await api("/api/household/join",{method:"POST",body:JSON.stringify({code})}); if(r.status===200){ await pullServer(true); render(); toast("共有に参加しました"); } else $("#hhErr").textContent=(r.j&&r.j.error)||"参加できませんでした"; };
+  }
+}
+
+/* ---------- auth & sync ---------- */
+let syncTimer=null;
+function scheduleSync(){ if(!me) return; clearTimeout(syncTimer); syncTimer=setTimeout(()=>pushServer(),900); }
+async function pushServer(){ if(!me) return; const r=await api("/api/data",{method:"PUT",body:JSON.stringify({data})}); if(r.status===200){ serverUpdatedAt=r.j.updatedAt; renderDataStatus(); } }
+async function pullServer(replace){ if(!me) return false; const r=await api("/api/data"); if(r.status===200&&r.j&&r.j.data){ data=migrateData(r.j.data); data.anniversaries=data.anniversaries||[]; localStorage.setItem(LS_DATA,JSON.stringify(data)); serverUpdatedAt=r.j.updatedAt; return true; } return false; }
+function renderAuth(){
+  const badge=$("#authBadge"), box=$("#authBox");
+  if(me){ badge.innerHTML="ログイン中<br><b>"+esc(me)+"</b>";
+    box.innerHTML='<p class="small">ログイン中：<b>'+esc(me)+'</b><br>機種変更や別の端末でも、このアカウントでログインすれば同じカレンダーが開けます。</p><button class="btn sub" id="logoutBtn" style="margin-top:12px">ログアウト</button>';
+    $("#logoutBtn").onclick=async()=>{ await api("/api/logout",{method:"POST",body:"{}"}); me=null; renderAuth(); renderDataStatus(); renderHousehold(); renderGoogle(); toast("ログアウトしました"); };
+  } else { badge.innerHTML="未ログイン<br>この端末内に保存中";
+    box.innerHTML='<p class="small">アカウントを作ると、機種変更や複数デバイスでも同じカレンダーを使えます。</p>'
+    +'<label class="fl">メールアドレス</label><input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com">'
+    +'<label class="fl">パスワード（8文字以上）</label><input id="authPw" type="password" autocomplete="current-password" placeholder="パスワード">'
+    +'<div class="err" id="authErr"></div><div class="ok" id="authOk"></div>'
+    +'<div class="row" style="margin-top:10px"><button class="btn" id="loginBtn">ログイン</button><button class="btn sub" id="regBtn">新規登録</button></div>';
+    const creds=()=>({email:$("#authEmail").value.trim(),password:$("#authPw").value});
+    $("#loginBtn").onclick=async()=>{ const r=await api("/api/login",{method:"POST",body:JSON.stringify(creds())}); if(r.status===200){ me=r.j.email; await pullServer(false); renderAll(); toast("ログインしました"); } else $("#authErr").textContent=(r.j&&r.j.error)||"ログインできませんでした"; };
+    $("#regBtn").onclick=async()=>{ const r=await api("/api/register",{method:"POST",body:JSON.stringify(creds())}); if(r.status===201){ me=r.j.email; await pushServer(); renderAll(); toast("アカウントを作成しました"); } else $("#authErr").textContent=(r.j&&r.j.error)||"登録できませんでした"; };
+  }
+}
+function renderDataStatus(){
+  const el=$("#dataStatus"); if(!el) return;
+  const cnt=data.events.length, gcnt=data.groups.length, acnt=data.anniversaries.length;
+  el.innerHTML='<div class="kv"><span>保存先</span><span>'+(me?"サーバー（ログイン中）":"この端末内")+'</span></div>'
+    +'<div class="kv"><span>予定 / グループ / 記念日</span><span>'+cnt+'件 / '+gcnt+'件 / '+acnt+'件</span></div>'
+    +'<div class="kv"><span>サーバー最終更新</span><span>'+(serverUpdatedAt? new Date(serverUpdatedAt).toLocaleString("ja-JP") : "—")+'</span></div>';
+}
+
+
+/* ---------- Google連携 ---------- */
+async function renderGoogle(){
+  const box=$("#googleBox"); if(!box) return;
+  if(!me){ box.innerHTML='<p class="small">Googleカレンダーと自動でつなぐには、ログインが必要です。</p>'; return; }
+  let j=null;
+  try{ const r=await api("/api/google/status"); j=r.j; }catch(e){}
+  if(!j){ box.innerHTML='<p class="small">状態を確認できませんでした。</p>'; return; }
+  if(!j.configured){
+    box.innerHTML='<p class="small">Googleカレンダーの自動連携は、現在<strong>管理者設定が未完了</strong>です。設定が終わるまでは、下の.ics書き出し・取り込みをご利用ください。</p>';
+    return;
+  }
+  if(j.connected){
+    box.innerHTML='<div class="kv"><span>状態</span><span>連携中'+(j.email?"（"+esc(j.email)+"）":"")+'</span></div>'
+      +'<div class="kv"><span>最終同期</span><span>'+(j.lastSyncAt? new Date(j.lastSyncAt).toLocaleString("ja-JP") : "まだ同期していません")+'</span></div>'
+      +(j.lastError?'<p class="tiny" style="margin-top:8px;color:#b3261e">'+esc(j.lastError)+'</p>':"")
+      +'<p class="tiny" style="margin-top:8px">Googleカレンダーの予定は自動で取り込まれます（30分ごと＋下のボタン）。取り込んだ予定はこのアプリでは読み取り専用です。</p>'
+      +'<div class="row" style="margin-top:12px"><button class="btn" id="gSyncBtn">今すぐ同期</button><button class="btn sub" id="gDiscBtn">連携を解除</button></div><div class="err" id="gErr"></div>';
+    $("#gSyncBtn").onclick=async()=>{ const b=$("#gSyncBtn"); b.disabled=true; b.textContent="同期中…"; const r=await api("/api/google/sync",{method:"POST",body:"{}"}); if(r.status===200){ await pullServer(true); renderAll(); toast("Googleカレンダーを同期しました（"+r.j.count+"件）"); } else { $("#gErr").textContent=(r.j&&r.j.error)||"同期に失敗しました"; b.disabled=false; b.textContent="今すぐ同期"; } };
+    $("#gDiscBtn").onclick=async()=>{ if(!confirm("Google連携を解除しますか？取り込んだGoogleの予定はこのアプリから削除されます")) return; await api("/api/google/disconnect",{method:"POST",body:"{}"}); await pullServer(true); renderAll(); toast("連携を解除しました"); };
+  } else {
+    box.innerHTML='<p class="small">Googleアカウントと連携すると、Googleカレンダーの予定がこのアプリに自動で表示されるようになります（読み取り専用で、Google側の予定を変更することはありません）。</p>'
+      +'<div class="row" style="margin-top:12px"><a class="btn" href="/api/google/connect" style="text-decoration:none;display:inline-block">Googleで連携する</a></div>'
+      +'<p class="tiny" style="margin-top:10px">連携の仕組みと情報の取り扱いは<a href="/privacy">プライバシーポリシー</a>をご確認ください。</p>';
+  }
+}
+
+/* ---------- ICS ---------- */
+function icsEscape(s){return String(s||"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\n/g,"\\n")}
+function icsDt(e){ if(e.allDay){ return {p:";VALUE=DATE",v:e.date.replace(/-/g,"")}; } return {p:";TZID=Asia/Tokyo",v:e.date.replace(/-/g,"")+"T"+(e.start||"00:00").replace(":","")+"00"}; }
+function icsDtEnd(e){ if(e.allDay){ return {p:";VALUE=DATE",v:addDays(e.date,1).replace(/-/g,"")}; } return {p:";TZID=Asia/Tokyo",v:e.date.replace(/-/g,"")+"T"+(e.end||"01:00").replace(":","")+"00"}; }
+function buildIcs(evs){
+  const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Minimum Calendar//JA","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:ミニマムカレンダー",
+  "BEGIN:VTIMEZONE","TZID:Asia/Tokyo","BEGIN:STANDARD","DTSTART:19700101T000000","TZOFFSETFROM:+0900","TZOFFSETTO:+0900","TZNAME:JST","END:STANDARD","END:VTIMEZONE"];
+  const stamp=new Date().toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
+  for(const e of evs){ const s=icsDt(e), en=icsDtEnd(e);
+    lines.push("BEGIN:VEVENT","UID:"+e.id+"@calendar.rikutotakemoto.com","DTSTAMP:"+stamp,"DTSTART"+s.p+":"+s.v,"DTEND"+en.p+":"+en.v,"SUMMARY:"+icsEscape(e.title));
+    if(e.location) lines.push("LOCATION:"+icsEscape(e.location));
+    if(e.memo) lines.push("DESCRIPTION:"+icsEscape(e.memo));
+    lines.push("END:VEVENT"); }
+  lines.push("END:VCALENDAR"); return lines.join("\r\n");
+}
+function downloadIcs(evs,name){ evs=evs.filter(e=>e.source!=="google"); if(!evs.length){ toast("書き出す予定がありません（Google同期分は除きます）"); return; } const blob=new Blob([buildIcs(evs)],{type:"text/calendar;charset=utf-8"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="minimum-calendar-"+(name||"all")+".ics"; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); toast(".icsを書き出しました"); }
+function parseIcs(text){
+  const unfolded=text.replace(/\r\n[ \t]/g,"").replace(/\n[ \t]/g,"");
+  const blocks=unfolded.split("BEGIN:VEVENT").slice(1); const out=[];
+  const get=(blk,k)=>{ const m=blk.match(new RegExp("^"+k+"[^:\\n]*:([^\\n]*)","m")); return m?m[1].trim():""; };
+  const unesc=s=>s.replace(/\\n/g,"\n").replace(/\\,/g,",").replace(/\\;/g,";").replace(/\\\\/g,"\\");
+  for(const b of blocks){ const title=unesc(get(b,"SUMMARY")); const ds=get(b,"DTSTART"), de=get(b,"DTEND"); if(!ds) continue;
+    let date, start="10:00", end="11:00", allDay=false;
+    const dm=ds.replace("T","").match(/^(\d{4})(\d{2})(\d{2})/); if(!dm) continue; date=dm[1]+"-"+dm[2]+"-"+dm[3];
+    const tm=ds.match(/T(\d{2})(\d{2})/); if(tm){ start=tm[1]+":"+tm[2]; } else allDay=true;
+    const te=de.match(/T(\d{2})(\d{2})/); if(te) end=te[1]+":"+te[2];
+    out.push({title:title||"（無題）",date,start,end,allDay,location:unesc(get(b,"LOCATION")),memo:unesc(get(b,"DESCRIPTION"))});
+  } return out;
+}
+
+/* ---------- event modal ---------- */
+function openEvent(id){
+  const e=id? data.events.find(x=>x.id===id): null;
+  $("#evModalTitle").textContent=e?"予定の詳細":"予定を追加";
+  $("#evId").value=e?e.id:"";
+  $("#evTitle").value=e?e.title:"";
+  $("#evGroup").innerHTML=data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join("");
+  $("#evGroup").value=e?e.groupId:(ui.filter!=="all"?ui.filter:data.groups[0].id);
+  $("#evDate").value=e?e.date:ui.sel;
+  $("#evAllDay").checked=e?!!e.allDay:false;
+  $("#evStart").value=e?e.start:"10:00"; $("#evEnd").value=e?e.end:"11:00";
+  $("#evLoc").value=e?(e.location||""):""; $("#evMemo").value=e?(e.memo||""):"";
+  const isGoogle=!!(e&&e.source==="google");
+  $("#evErr").textContent=isGoogle?"Googleカレンダーから同期した予定です（読み取り専用です。変更・削除はGoogleカレンダー側で行ってください）":"";
+  $("#evTimeRow").style.display=$("#evAllDay").checked?"none":"flex";
+  ["evTitle","evGroup","evDate","evAllDay","evStart","evEnd","evLoc","evMemo"].forEach(k=>{ $("#"+k).disabled=isGoogle; });
+  $("#evSaveBtn").classList.toggle("hidden",isGoogle);
+  ["evGoogleBtn","evIcsBtn","evDelBtn"].forEach(k=>$("#"+k).classList.toggle("hidden",!e||isGoogle));
+  if(isGoogle) $("#evIcsBtn").classList.remove("hidden");
+  $("#evModal").classList.add("open");
+}
+function closeEvent(){ $("#evModal").classList.remove("open"); }
+function currentFormEvent(){
+  const id=$("#evId").value||uid();
+  return {id, title:$("#evTitle").value.trim(), groupId:$("#evGroup").value, date:$("#evDate").value, allDay:$("#evAllDay").checked, start:$("#evStart").value||"00:00", end:$("#evEnd").value||"01:00", location:$("#evLoc").value.trim(), memo:$("#evMemo").value.trim()};
+}
+
+/* ---------- render all ---------- */
+function render(){ renderFilter(); renderCal(); renderUpcoming(); renderGroups(); renderReminders(); renderDataStatus(); }
+function renderAll(){ renderAuth(); render(); renderGoogle(); }
+function switchTab(t){ ui.tab=t; persistUI(); $$("nav.tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t)); ["cal","up","groups","link"].forEach(k=>$("#tab-"+k).classList.toggle("hidden",k!==t)); window.scrollTo({top:0}); }
+
+/* ---------- events wiring ---------- */
+$$("nav.tabs button").forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+$("#prevM").onclick=()=>{ ui.m--; if(ui.m<0){ui.m=11;ui.y--;} persistUI(); renderCal(); };
+$("#nextM").onclick=()=>{ ui.m++; if(ui.m>11){ui.m=0;ui.y++;} persistUI(); renderCal(); };
+$("#todayBtn").onclick=()=>{ const t=new Date(); ui.y=t.getFullYear(); ui.m=t.getMonth(); ui.sel=todayStr(); persistUI(); render(); };
+$("#freeHi").checked=!!ui.freeHi;
+$("#freeHi").onchange=e=>{ ui.freeHi=e.target.checked; persistUI(); renderCal(); };
+$("#addEvBtn").onclick=()=>openEvent(null);
+$("#fab").onclick=()=>{ ui.sel=ui.sel||todayStr(); openEvent(null); };
+$("#evAllDay").onchange=e=>{ $("#evTimeRow").style.display=e.target.checked?"none":"flex"; };
+$("#evCancelBtn").onclick=closeEvent;
+$("#evModal").addEventListener("click",e=>{ if(e.target.id==="evModal") closeEvent(); });
+$("#evSaveBtn").onclick=()=>{
+  const ev=currentFormEvent();
+  if(!ev.title){ $("#evErr").textContent="タイトルを入力してください"; return; }
+  if(!ev.date){ $("#evErr").textContent="日付を選んでください"; return; }
+  if(!ev.allDay && ev.end<=ev.start){ $("#evErr").textContent="終了時刻は開始時刻より後にしてください"; return; }
+  const idx=data.events.findIndex(x=>x.id===ev.id);
+  if(idx>=0) data.events[idx]=ev; else data.events.push(ev);
+  ui.sel=ev.date; const d=parseYmd(ev.date); ui.y=d.getFullYear(); ui.m=d.getMonth();
+  persist(); persistUI(); closeEvent(); render(); toast("保存しました");
+};
+$("#evDelBtn").onclick=()=>{ const id=$("#evId").value; if(!confirm("この予定を削除しますか？")) return; data.events=data.events.filter(x=>x.id!==id); persist(); closeEvent(); render(); toast("削除しました"); };
+$("#evIcsBtn").onclick=()=>{ const ev=currentFormEvent(); downloadIcs([ev], ev.title); };
+$("#evGoogleBtn").onclick=()=>{ const ev=currentFormEvent(); const f=s=>s.replace(/-/g,""); const dates=ev.allDay? f(ev.date)+"/"+f(addDays(ev.date,1)) : f(ev.date)+"T"+ev.start.replace(":","")+"00/"+f(ev.date)+"T"+ev.end.replace(":","")+"00"; const u="https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(ev.title)+"&dates="+dates+"&ctz=Asia/Tokyo&details="+encodeURIComponent(ev.memo||"")+"&location="+encodeURIComponent(ev.location||""); window.open(u,"_blank"); };
+$("#addGroupBtn").onclick=()=>{ const v=$("#newGroupName").value.trim(); if(!v) return; data.groups.push({id:uid(),name:v,color:"#6f6f6f",members:[]}); $("#newGroupName").value=""; persist(); render(); toast("グループを追加しました"); };
+(function(){ const mo=$("#annivMonth"), dy=$("#annivDay"); mo.innerHTML=Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'月</option>').join(""); dy.innerHTML=Array.from({length:31},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'日</option>').join(""); })();
+$("#addAnnivBtn").onclick=()=>{ const t=$("#annivTitle").value.trim(); if(!t){ toast("名前・タイトルを入力してください"); return; } data.anniversaries.push({id:uid(),groupId:$("#annivGroup").value,title:t,kind:$("#annivKind").value,month:Number($("#annivMonth").value),day:Number($("#annivDay").value)}); $("#annivTitle").value=""; persist(); render(); toast("記念日を登録しました（毎年自動表示）"); };
+$("#exportAllBtn").onclick=()=>downloadIcs(data.events,"all");
+$("#importFile").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; const text=await f.text(); const items=parseIcs(text); if(!items.length){ toast("取り込める予定が見つかりませんでした"); return; } const gid=$("#importGroup").value; for(const it of items) data.events.push(Object.assign({id:uid(),groupId:gid},it)); persist(); render(); toast(items.length+"件を取り込みました"); e.target.value=""; };
+$("#reloadDataBtn").onclick=async()=>{ if(!me){ toast("ログインが必要です"); return; } const ok=await pullServer(true); render(); toast(ok?"サーバーのデータを読み込みました":"サーバーにデータがありません"); };
+$("#saveDataBtn").onclick=async()=>{ if(!me){ toast("ログインが必要です（端末内には保存済みです）"); return; } await pushServer(); toast("サーバーに保存しました"); };
+
+/* ---------- init ---------- */
+(async function init(){
+  switchTab(ui.tab||"cal");
+  renderAll();
+  try{ const r=await api("/api/me"); if(r.status===200){ me=r.j.email; const had=await pullServer(false); renderAll(); if(!had) pushServer(); } }catch(e){}
+})();
+</script>
+</body>
+</html>

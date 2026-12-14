@@ -1,0 +1,505 @@
+// カレンダー（月・週）と、選んだ日の予定
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Icon } from '../icons.jsx';
+import { S, setUi, toast, peopleMap, groupById, saveEvent, saveEvents, deleteEvents, newId, myId } from '../lib/store.js';
+import { post } from '../lib/api.js';
+import { Seg, Avatar, useLongPress, useMedia, openMenu } from '../ui.jsx';
+import { colorVars, pal, kindOf, annivType } from '../lib/defaults.js';
+import { occurrencesIn, byDate, layoutWeek, monthWeeks, inScope, isMine, myShiftsMap, timeRange, dayLabel, dayTone, evColor, ownerOf, hm, annivSuffix, compareOcc } from '../lib/cal.js';
+import { addDays, todayLocal, parts, ymd, addMonths, weekStartOf, WD, dow, diffDays, toMin, nowJST, pad } from '../../shared/dates.js';
+import { holidayName } from '../../shared/holidays.js';
+import { newEvent, openEvent, eventMenu } from './EventSheet.jsx';
+import { applyTemplate, removeShift } from './shiftOps.js';
+
+export function CalendarScreen() {
+  const ui = S.ui;
+  const [y, m] = parts(ui.cursor);
+  const m0 = m - 1;
+  const ws = S.settings.prefs.weekStart || 0;
+  const wide = useMedia('(min-width: 768px)');
+  const [free, setFree] = useState(null); // {groupId, data, loading}
+  const group = groupById(ui.scope);
+
+  const goMonth = (n) => {
+    const [ny, nm] = addMonths(y, m0, n);
+    const cur = ymd(ny, nm, 1);
+    setUi({ cursor: cur });
+  };
+  const goWeek = (n) => {
+    const d = addDays(ui.cursor, n * 7);
+    setUi({ cursor: d, selected: addDays(ui.selected, n * 7) });
+  };
+  const today = () => setUi({ cursor: todayLocal(), selected: todayLocal() });
+
+  // 空き日モード
+  const loadFree = async (gid) => {
+    const g = groupById(gid);
+    if (!g) return;
+    const weeks = monthWeeks(y, m0, ws);
+    const from = weeks[0][0], to = weeks[weeks.length - 1][6];
+    setFree({ groupId: gid, data: free && free.groupId === gid ? free.data : null, loading: true });
+    try {
+      const data = await post('/api/availability', { from, to, members: g.members.slice(0, 30).map((x) => x.id), mode: 'day' });
+      setFree({ groupId: gid, data, loading: false });
+    } catch (e) {
+      toast(e.message, { error: true });
+      setFree(null);
+    }
+  };
+  useEffect(() => { if (free && free.groupId) loadFree(free.groupId); }, [ui.cursor.slice(0, 7), S.since]);
+  const toggleFree = () => {
+    if (free) { setFree(null); return; }
+    if (!S.me) { toast('空き日を調べるにはログインしてください'); return; }
+    if (group) { loadFree(group.id); return; }
+    if (!S.groups.length) { toast('グループを作ると、みんなの空き日を表示できます'); return; }
+    if (S.groups.length === 1) { loadFree(S.groups[0].id); return; }
+    openMenu('だれの空き日を表示する？', S.groups.map((g) => ({ icon: kindOf(g.kind).icon, label: g.name, onClick: () => loadFree(g.id) })));
+  };
+
+  const title = ui.view === 'week'
+    ? (() => { const s = weekStartOf(ui.cursor, ws); const e = addDays(s, 6); const [sy, sm] = parts(s); const [, em] = parts(e); return <>{sy}年<span>{sm}月{sm !== em ? `〜${em}月` : ''}</span></>; })()
+    : <>{y}年<span>{m}月</span></>;
+
+  return (
+    <div class="cal-layout">
+      <div>
+        <div class="cal-head">
+          <button class="icon-btn" onClick={() => (ui.view === 'week' ? goWeek(-1) : goMonth(-1))} aria-label="前へ"><Icon name="left" /></button>
+          <div class="ym num">{title}</div>
+          <button class="icon-btn" onClick={() => (ui.view === 'week' ? goWeek(1) : goMonth(1))} aria-label="次へ"><Icon name="right" /></button>
+          <div class="grow" />
+          <button class="today-btn" onClick={today}>今日</button>
+          {S.me && S.groups.length > 0 && (
+            <button class={'icon-btn'} style={free ? 'background:var(--save-bg);color:var(--save)' : ''} onClick={toggleFree} aria-label="空き日を表示" title="みんなの空き日"><Icon name="users" size={20} /></button>
+          )}
+          <Seg value={ui.view} onChange={(v) => setUi({ view: v, cursor: ui.selected })} options={[{ v: 'month', l: '月' }, { v: 'week', l: '週' }]} />
+        </div>
+        {group && <MemberChips group={group} />}
+        {free && <FreeLegend free={free} onClose={() => setFree(null)} />}
+        {ui.view === 'week'
+          ? <WeekView ws={ws} wide={wide} onSwipe={goWeek} />
+          : <MonthView y={y} m0={m0} ws={ws} wide={wide} free={free} onSwipe={goMonth} />}
+      </div>
+      <DayPanel date={ui.selected} free={free} />
+    </div>
+  );
+}
+
+function MemberChips({ group }) {
+  const hide = S.ui.hideMembers;
+  const toggle = (id) => setUi({ hideMembers: hide.includes(id) ? hide.filter((x) => x !== id) : [...hide, id] });
+  if (group.members.length < 2) return null;
+  return (
+    <div class="member-chips">
+      {group.members.map((p) => (
+        <button class={'chip' + (hide.includes(p.id) ? '' : ' on')} style={colorVars(p.color)} onClick={() => toggle(p.id)} aria-pressed={!hide.includes(p.id)}>
+          <Avatar p={p} size="sm" />{p.id === S.me?.id ? '自分' : p.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FreeLegend({ free, onClose }) {
+  const g = groupById(free.groupId);
+  return (
+    <div class="banner" style="background:var(--save-bg);color:var(--save)">
+      <Icon name="users" size={18} />
+      <div class="grow"><b>{g ? g.name : ''}</b> のみんなの空き日{free.loading ? '（読み込み中…）' : ''}
+        <div class="fv-legend" style="margin:2px 0 0">
+          <span><i style="background:#CFE8D8" />全員あいてる</span>
+          <span><i style="background:repeating-linear-gradient(135deg,#DDEDE2 0 3px,#F4F9F5 3px 6px)" />未確認の人がいる</span>
+        </div>
+      </div>
+      <button class="icon-btn" onClick={onClose} aria-label="空き日の表示をやめる"><Icon name="x" size={18} /></button>
+    </div>
+  );
+}
+
+// ---------- 月表示 ----------
+const TWO_COL = '(min-width: 1024px), (min-width: 768px) and (orientation: landscape)';
+function useRowHeight(rows, wide) {
+  const ref = useRef();
+  const [h, setH] = useState(wide ? 100 : 76);
+  useLayoutEffect(() => {
+    const calc = () => {
+      if (!ref.current) return;
+      if (!wide) { setH(rows >= 6 ? 74 : 82); return; }
+      if (!window.matchMedia(TWO_COL).matches) { // タブレット縦：下に予定の一覧
+        setH(Math.max(90, Math.min(140, Math.floor((window.innerHeight * 0.58) / rows))));
+        return;
+      }
+      const top = ref.current.getBoundingClientRect().top + window.scrollY;
+      const avail = window.innerHeight - Math.min(top, 220) - 36;
+      setH(Math.max(92, Math.min(150, Math.floor((avail - (rows - 1) * 3) / rows))));
+    };
+    calc();
+    window.addEventListener('resize', calc);
+    return () => window.removeEventListener('resize', calc);
+  }, [rows, wide]);
+  return [ref, h];
+}
+
+function useSwipe(onSwipe) {
+  const st = useRef(null);
+  const [dx, setDx] = useState(0);
+  const [anim, setAnim] = useState('');
+  const handlers = {
+    onTouchStart: (e) => { if (e.touches.length !== 1) return; st.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, lock: null }; },
+    onTouchMove: (e) => {
+      const s = st.current;
+      if (!s) return;
+      const ddx = e.touches[0].clientX - s.x, ddy = e.touches[0].clientY - s.y;
+      if (s.lock === null && (Math.abs(ddx) > 8 || Math.abs(ddy) > 8)) s.lock = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? 'x' : 'y';
+      if (s.lock === 'x') setDx(ddx);
+    },
+    onTouchEnd: () => {
+      const s = st.current;
+      st.current = null;
+      if (!s || s.lock !== 'x') { setDx(0); return; }
+      const d = dx;
+      setDx(0);
+      if (Math.abs(d) > 56) {
+        const dir = d < 0 ? 1 : -1;
+        setAnim(dir > 0 ? 'from-r' : 'from-l');
+        onSwipe(dir);
+        setTimeout(() => setAnim(''), 300);
+      }
+    },
+  };
+  const style = dx ? `transform:translateX(${dx * 0.6}px);opacity:${1 - Math.min(Math.abs(dx) / 600, 0.35)}` : '';
+  return { handlers, style, anim };
+}
+
+function MonthView({ y, m0, ws, wide, free, onSwipe }) {
+  const weeks = useMemo(() => monthWeeks(y, m0, ws), [y, m0, ws]);
+  const from = weeks[0][0], to = weeks[weeks.length - 1][6];
+  const occs = occurrencesIn(addDays(from, -1), to);
+  const [ref, rowH] = useRowHeight(weeks.length, wide);
+  const laneH = wide ? 19 : 17;
+  const maxLanes = Math.max(1, Math.floor((rowH - 24) / laneH));
+  const today = todayLocal();
+  const sel = S.ui.selected;
+  const shifts = myShiftsMap(from, to);
+  const annivs = new Map();
+  for (const o of occs) if (o.ev.kind === 'anniv') annivs.set(o.date, o.ev);
+  const { handlers, style, anim } = useSwipe(onSwipe);
+  const fdays = free && free.data ? new Map(free.data.days.map((d) => [d.date, d])) : null;
+  const people = peopleMap();
+  const skip = (o) => o.ev.kind === 'anniv' || (o.ev.kind === 'shift' && isMine(o.ev));
+  const col = (c, span = 1) => `left:calc((100% - 18px) / 7 * ${c} + ${3 * c}px + 2px);width:calc((100% - 18px) / 7 * ${span} + ${3 * (span - 1)}px - 4px)`;
+  const cm = m0 + 1;
+
+  return (
+    <>
+      <div class="wk-head">
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => { const w = (i + ws) % 7; return <div class={w === 0 ? 'sun' : w === 6 ? 'sat' : ''}>{WD[w]}</div>; })}
+      </div>
+      <div class="month-wrap" ref={ref} {...handlers}>
+        <div class={'month' + (anim ? ' slide ' + anim : '')} style={style}>
+          {weeks.map((week) => {
+            const lay = layoutWeek(week, occs, maxLanes, { skip });
+            return (
+              <div class="wrow" style={`--row-h:${rowH}px`}>
+                {week.map((d) => {
+                  const [, mm, dd] = parts(d);
+                  const tone = dayTone(d);
+                  const hol = holidayName(d);
+                  const sh = shifts.get(d);
+                  const showShift = sh && inScope(sh);
+                  const fd = fdays && fdays.get(d);
+                  const fcls = fd ? ' fv-' + fd.level : '';
+                  const an = annivs.get(d);
+                  return (
+                    <button class={`dcell ${tone}${mm !== cm ? ' out' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}${fcls}`}
+                      onClick={() => setUi({ selected: d })} onDblClick={() => newEvent({ date: d })}
+                      aria-label={`${dayLabel(d)}${hol ? ' ' + hol : ''}`} aria-pressed={d === sel}>
+                      <div class="dh">
+                        <span class="dn">{dd}</span>
+                        {an && <span class="ann" title={an.title}><Icon name={annivType(an.meta && an.meta.annivType).icon} size={11} stroke={2.2} /></span>}
+                        {hol ? <span class="hol">{hol}</span> : <span class="sp" />}
+                        {showShift && <span class={'schip' + (sh.meta && sh.meta.isOff ? ' off' : '')} style={colorVars(sh.meta && sh.meta.color || 'blue')}>{(sh.meta && sh.meta.short) || sh.title.slice(0, 1)}</span>}
+                      </div>
+                      {fd && free.data.members.length <= 8 && (
+                        <div class="fv-badge">
+                          {free.data.members.map((mb) => {
+                            const st = fd.members[mb.id];
+                            const p = people.get(mb.id);
+                            return <i class={'fv-dot ' + (st ? st.s : '')} style={colorVars(p ? p.color : 'gray')} title={mb.name} />;
+                          })}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+                {!free && (
+                  <div class="bars">
+                    {lay.bars.map((b) => <MonthBar b={b} style={`${col(b.col, b.span)};top:${b.lane * laneH}px`} wide={wide} people={people} />)}
+                    {lay.more.map((n, c) => n > 0 && (
+                      <div class="more" style={`${col(c)};top:${(maxLanes - 1) * laneH}px`}>ほか{n}件</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function MonthBar({ b, style, wide, people }) {
+  const ev = b.o.ev;
+  const c = evColor(ev);
+  const timed = !ev.allDay && b.span === 1 && !b.contL && !b.contR;
+  const owner = !isMine(ev) ? people.get(ev.owner) : null;
+  const lp = useLongPress(() => eventMenu(ev, b.o.date), (e) => {
+    e.stopPropagation();
+    if (wide) openEvent(ev, b.o.date);
+    else setUi({ selected: b.o.date < S.ui.selected && b.o.endDate >= S.ui.selected ? S.ui.selected : b.o.date });
+  });
+  const label = ev.busy ? '予定あり' : ev.title;
+  return (
+    <div class={'bar' + (timed ? ' timed' : '') + (ev.busy ? ' busy' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
+      style={`${style};--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`} {...lp} title={`${label} ${timeRange(ev)}`} role="button">
+      {owner && <i class="od" style={`--oc:${pal(owner.color).c}`} />}
+      {wide && timed ? <span class="num" style="color:var(--muted);margin-right:3px">{hm(ev.start)}</span> : null}
+      {label}
+    </div>
+  );
+}
+
+// ---------- 週表示 ----------
+const HOUR = 48;
+function WeekView({ ws, wide, onSwipe }) {
+  const start = weekStartOf(S.ui.cursor, ws);
+  const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(start, i));
+  const occs = occurrencesIn(addDays(start, -1), days[6]);
+  const today = todayLocal();
+  const body = useRef();
+  const { handlers, style, anim } = useSwipe(onSwipe);
+  const [ghost, setGhost] = useState(null);
+  const lay = layoutWeek(days, occs.filter((o) => o.ev.allDay || o.ev.kind === 'anniv'), 3);
+  const people = peopleMap();
+
+  useEffect(() => {
+    if (!body.current) return;
+    const n = nowJST();
+    // 朝8時からを基本に、今の時刻が見える位置まで
+    const vis = body.current.clientHeight / HOUR;
+    const now = n.min / 60;
+    const top = days.includes(today) ? Math.max(now + 1.5 - vis, Math.min(8, now - 1.5)) : 8;
+    body.current.scrollTop = Math.max(0, top) * HOUR;
+  }, [start]);
+
+  // 時間指定の予定を日ごとに配置（重なりは横に並べる）
+  const cols = days.map((d) => {
+    const items = [];
+    for (const o of occs) {
+      if (o.ev.allDay || o.ev.kind === 'anniv') continue;
+      const s0 = o.date === d ? toMin(o.ev.start) : o.date < d && o.endDate >= d ? 0 : null;
+      if (s0 === null) continue;
+      const e0 = o.endDate === d ? (o.date === d ? toMin(o.ev.end) : toMin(o.ev.end)) : 1440;
+      const s = s0, e = o.endDate > d ? 1440 : Math.max(e0, s + 15);
+      if (o.endDate === d && o.date < d && e0 === 0) continue;
+      items.push({ o, s, e });
+    }
+    items.sort((a, b) => a.s - b.s || b.e - a.e);
+    const groups = [];
+    for (const it of items) {
+      let g = groups[groups.length - 1];
+      if (!g || it.s >= g.end) { g = { end: it.e, cols: [] }; groups.push(g); }
+      g.end = Math.max(g.end, it.e);
+      let ci = g.cols.findIndex((c) => c <= it.s);
+      if (ci < 0) { ci = g.cols.length; g.cols.push(it.e); } else g.cols[ci] = it.e;
+      it.ci = ci;
+      it.g = g;
+    }
+    return items;
+  });
+
+  const tapSlot = (d, e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const min = Math.max(0, Math.min(1410, Math.floor(((e.clientY - rect.top) / HOUR) * 2) * 30));
+    setGhost({ d, min });
+    setTimeout(() => setGhost(null), 400);
+    const st = `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+    const en = min + 60 >= 1440 ? '23:59' : `${pad(Math.floor((min + 60) / 60))}:${pad((min + 60) % 60)}`;
+    setUi({ selected: d });
+    newEvent({ date: d, start: st, end: en });
+  };
+  const n = nowJST();
+
+  return (
+    <div class={'wv' + (anim ? ' slide ' + anim : '')} {...handlers} style={style}>
+      <div class="wv-head">
+        <div />
+        {days.map((d) => (
+          <div class={`d ${dayTone(d)}${d === today ? ' today' : ''}${d === S.ui.selected ? ' sel' : ''}`} onClick={() => setUi({ selected: d })}>
+            {WD[dow(d)]}<b>{parts(d)[2]}</b>
+          </div>
+        ))}
+      </div>
+      <div class="wv-allday">
+        <div class="lb">終日</div>
+        <div class="lanes" style={`height:${Math.max(1, Math.min(3, (lay.bars.reduce((m, b) => Math.max(m, b.lane + 1), 0)))) * 18 + 6}px`}>
+          {lay.bars.map((b) => {
+            const c = evColor(b.o.ev);
+            return (
+              <div class={'bar' + (b.o.ev.busy ? ' busy' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')} role="button"
+                style={`left:calc(100% / 7 * ${b.col} + 2px);width:calc(100% / 7 * ${b.span} - 4px);top:${3 + b.lane * 18}px;--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`}
+                onClick={() => openEvent(b.o.ev, b.o.date)}>{b.o.ev.busy ? '予定あり' : b.o.ev.title}</div>
+            );
+          })}
+        </div>
+      </div>
+      <div class="wv-body" ref={body}>
+        <div class="wv-grid" style={`height:${24 * HOUR}px`}>
+          <div class="wv-hours">{Array.from({ length: 24 }, (_, h) => <div>{h ? `${h}:00` : ''}</div>)}</div>
+          {days.map((d, i) => (
+            <div class={'wv-col ' + dayTone(d)} onClick={(e) => e.target === e.currentTarget && tapSlot(d, e)}>
+              {cols[i].map((it) => <WeekEvent it={it} d={d} people={people} />)}
+              {d === today && <div class="wv-now" style={`top:${(n.min / 60) * HOUR}px`} />}
+              {ghost && ghost.d === d && <div class="wv-ghost" style={`top:${(ghost.min / 60) * HOUR}px`}>{hm(`${pad(Math.floor(ghost.min / 60))}:${pad(ghost.min % 60)}`)}〜</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WeekEvent({ it, d, people }) {
+  const ev = it.o.ev;
+  const c = evColor(ev);
+  const n = it.g.cols.length;
+  const lp = useLongPress(() => eventMenu(ev, it.o.date), () => openEvent(ev, it.o.date));
+  const owner = !isMine(ev) ? people.get(ev.owner) : null;
+  return (
+    <div class={'wv-ev' + (ev.busy ? ' busy' : '')} role="button" {...lp}
+      style={`top:${(it.s / 60) * HOUR + 1}px;height:${Math.max(20, ((it.e - it.s) / 60) * HOUR - 2)}px;left:calc(${(100 / n) * it.ci}% + 1px);width:calc(${100 / n}% - 2px);--c:${c.c};--cbg:${c.bg};--cink:${c.ink}`}>
+      <b>{owner ? `${owner.name}：` : ''}{ev.busy ? '予定あり' : ev.title}</b>
+      {it.e - it.s >= 45 && <span class="num wt-t">{timeRange(ev, d)}</span>}
+    </div>
+  );
+}
+
+// ---------- 選んだ日の予定 ----------
+export function DayPanel({ date, free }) {
+  const occ = occurrencesIn(addDays(date, -1), date);
+  const list = (byDate(occ).get(date) || []).slice().sort(compareOcc);
+  const hol = holidayName(date);
+  const today = todayLocal();
+  const rel = date === today ? '今日' : date === addDays(today, 1) ? '明日' : '';
+  const myShift = list.find((o) => o.ev.kind === 'shift' && isMine(o.ev) && o.date === date);
+  const tpls = S.settings.templates || [];
+  const showQuick = tpls.length > 0 && S.settings.prefs.quickShift !== false && (S.ui.scope === 'all' || S.ui.scope === 'mine' || Object.values(S.events).some((e) => e.kind === 'shift'));
+  const fd = free && free.data ? free.data.days.find((d) => d.date === date) : null;
+  const people = peopleMap();
+  const shiftOn = myShift ? myShift.ev : null;
+
+  return (
+    <section class="day-panel" aria-label={`${dayLabel(date)}の予定`}>
+      <div class="dp-head">
+        <h3>{dayLabel(date)}</h3>
+        {rel && <span class="tag pink">{rel}</span>}
+        {hol && <span class="hol">{hol}</span>}
+        <div class="grow" />
+        <button class="btn xs line" onClick={() => newEvent({ date })}><Icon name="plus" size={14} />予定</button>
+      </div>
+      {showQuick && (
+        <div class="quick" role="group" aria-label="シフトをワンタップで登録">
+          <span class="lb">シフト</span>
+          {tpls.map((t) => {
+            const on = shiftOn && shiftOn.meta && shiftOn.meta.tpl === t.id;
+            return (
+              <button class={'tchip' + (t.isOff ? ' off' : '') + (on ? ' on' : '')} style={colorVars(t.color)}
+                onClick={() => (on ? removeShift(date) : applyTemplate(t, [date]))} aria-pressed={!!on}>
+                <span class="s">{t.short || t.name.slice(0, 1)}</span>{t.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {fd && (
+        <div class="card flat" style="margin-bottom:10px;padding:12px 14px">
+          <div class="small" style="font-weight:700;margin-bottom:6px">{fd.level === 'all' ? 'みんな空いています' : fd.level === 'maybe' ? '未確認の人がいます' : '空いていない人がいます'}</div>
+          <div class="chips">
+            {free.data.members.map((mb) => {
+              const st = fd.members[mb.id];
+              const p = people.get(mb.id) || { name: mb.name, color: 'gray' };
+              const lab = { off: '休み', free: '空き', unknown: '未確認', partial: '一部空き', busy: '予定あり' }[st ? st.s : 'unknown'];
+              return <span class={'mstat ' + (st ? st.s : 'unknown')}><Avatar p={p} />{mb.id === S.me?.id ? '自分' : mb.name}・{lab}</span>;
+            })}
+          </div>
+          {fd.level !== 'none' && <button class="btn sm pink" style="margin-top:10px" onClick={() => newEvent({ date, allDay: true, vis: 'groups', groups: [free.groupId], busyGroups: [] })}><Icon name="plus" size={15} />この日にみんなの予定を作る</button>}
+        </div>
+      )}
+      {list.length ? (
+        <div class="evlist">
+          {list.map((o) => <EvRow o={o} date={date} people={people} />)}
+        </div>
+      ) : (
+        <div class="dp-empty">予定はありません
+          <div><button class="btn sm line" onClick={() => newEvent({ date })}><Icon name="plus" size={15} />予定を追加</button></div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function EvRow({ o, date, people, showDate }) {
+  const ev = o.ev;
+  const c = evColor(ev);
+  const owner = !isMine(ev) ? (people || peopleMap()).get(ev.owner) : null;
+  const lp = useLongPress(() => eventMenu(ev, o.date), () => openEvent(ev, o.date));
+  const isAnniv = ev.kind === 'anniv';
+  const via = !isMine(ev) ? null : (ev.groups || []).map(groupById).filter(Boolean);
+  const year = parts(date || o.date)[0];
+  return (
+    <button class={'ev' + (ev.busy ? ' busy' : '') + (isAnniv ? ' anniv' : '') + (ev._pending ? ' pend' : '')} style={`--c:${c.c}`} {...lp}>
+      <span class="stripe" />
+      <span class="tm">
+        {isAnniv ? <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={20} class="" /> : ev.allDay ? '終日' : <>{hm(o.date < (date || o.date) ? '00:00' : ev.start)}<small>{o.endDate > (date || o.date) ? '翌日へ' : hm(ev.end)}</small></>}
+      </span>
+      <span class="bd">
+        <div class="tt">{ev.busy ? '予定あり' : ev.title}{isAnniv && annivSuffix(ev, year) ? `（${annivSuffix(ev, year)}）` : ''}</div>
+        <div class="mt">
+          {ev.kind === 'shift' && !ev.allDay && o.endDate > o.date && <span>{timeRange(ev, date)}</span>}
+          {ev.loc && <span><Icon name="pin" size={12} />{ev.loc}</span>}
+          {ev.rrule && !isAnniv && <span><Icon name="repeat" size={12} /></span>}
+          {via && via.length > 0 && <span><Icon name="users" size={12} />{via.map((g) => g.name + ((ev.busyGroups || []).includes(g.id) ? '（予定ありのみ）' : '')).join('・')}</span>}
+          {isMine(ev) && ev.vis === 'members' && <span><Icon name="users" size={12} />{(ev.members || []).length}人</span>}
+          {ev.src === 'icsub' && <span><Icon name="link" size={12} />{(ev.meta && ev.meta.subName) || '購読'}</span>}
+        </div>
+      </span>
+      {owner && <span class="side-r"><Avatar p={owner} size="sm" /></span>}
+    </button>
+  );
+}
+
+// ---------- サイドバー用の小さな月 ----------
+export function MiniMonth({ onPick }) {
+  const [cur, setCur] = useState(S.ui.cursor.slice(0, 7) + '-01');
+  useEffect(() => { setCur(S.ui.cursor.slice(0, 7) + '-01'); }, [S.ui.cursor.slice(0, 7)]);
+  const [y, m] = parts(cur);
+  const ws = S.settings.prefs.weekStart || 0;
+  const weeks = monthWeeks(y, m - 1, ws);
+  const from = weeks[0][0], to = weeks[weeks.length - 1][6];
+  const has = byDate(occurrencesIn(from, to));
+  const today = todayLocal();
+  const go = (n) => { const [ny, nm] = addMonths(y, m - 1, n); setCur(ymd(ny, nm, 1)); };
+  return (
+    <div class="mini">
+      <div class="mh"><span class="num">{y}年{m}月</span><span class="row" style="gap:0"><button class="icon-btn" style="width:30px;height:30px" onClick={() => go(-1)} aria-label="前の月"><Icon name="left" size={16} /></button><button class="icon-btn" style="width:30px;height:30px" onClick={() => go(1)} aria-label="次の月"><Icon name="right" size={16} /></button></span></div>
+      <div class="mini-grid">
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => <div class="w">{WD[(i + ws) % 7]}</div>)}
+        {weeks.flat().map((d) => {
+          const [, mm, dd] = parts(d);
+          return <button class={`${dayTone(d)}${mm !== m ? ' o' : ''}${d === today ? ' t' : ''}${d === S.ui.selected ? ' s' : ''}${has.has(d) ? ' has' : ''}`} onClick={() => onPick(d)}>{dd}</button>;
+        })}
+      </div>
+    </div>
+  );
+}

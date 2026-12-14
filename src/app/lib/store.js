@@ -1,0 +1,471 @@
+// アプリの状態・端末内保存・サーバー同期・元に戻す
+import { useEffect, useState } from 'preact/hooks';
+import { get, post, put, ApiError } from './api.js';
+import { defaultSettings, normalizeSettings } from './defaults.js';
+import { todayLocal, isDate } from '../../shared/dates.js';
+
+const LS = {
+  acct: 'mc2_acct',
+  guest: 'mc2_guest',
+  queue: 'mc2_queue',
+  ui: 'mc2_ui',
+  legacy: 'mc_data_v1',
+  legacyDone: 'mc2_legacy_done',
+};
+
+const readLS = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+
+const savedUi = readLS(LS.ui, {});
+export const S = {
+  booting: true,
+  me: null, // null = ログインなし（この端末だけ）
+  settings: defaultSettings(),
+  events: {},
+  groups: [],
+  invites: [],
+  dayMarks: {},
+  since: 0,
+  epoch: 0,
+  queue: [],
+  net: { online: typeof navigator === 'undefined' ? true : navigator.onLine, syncing: false, error: null, lastSync: 0, authExpired: false },
+  config: { ai: null, google: false },
+  ui: {
+    tab: savedUi.tab || null,
+    view: savedUi.view === 'week' ? 'week' : 'month',
+    selected: todayLocal(),
+    cursor: todayLocal(),
+    scope: savedUi.scope || 'all', // all | mine | <groupId>
+    hideMembers: [],
+  },
+  toast: null,
+  undo: null,
+  rev: 0,
+};
+
+// ---------- 変更通知 ----------
+const listeners = new Set();
+let pending = false;
+export function emit() {
+  S.rev++;
+  if (pending) return;
+  pending = true;
+  queueMicrotask(() => {
+    pending = false;
+    for (const l of listeners) l(S.rev);
+  });
+}
+export function useStore() {
+  const [, set] = useState(0);
+  useEffect(() => {
+    const l = (r) => set(r);
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, []);
+  return S;
+}
+export function setUi(patch) {
+  Object.assign(S.ui, patch);
+  writeLS(LS.ui, { tab: S.ui.tab, view: S.ui.view, scope: S.ui.scope });
+  emit();
+}
+
+// ---------- 端末内保存 ----------
+let saveTimer = null;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const ok = S.me
+      ? writeLS(LS.acct, { me: S.me, settings: S.settings, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, since: S.since, epoch: S.epoch, config: S.config })
+      : writeLS(LS.guest, { settings: S.settings, events: S.events, dayMarks: S.dayMarks });
+    if (!ok) toast('端末の保存容量が足りません', { error: true });
+  }, 250);
+}
+const persistQueue = () => writeLS(LS.queue, { user: S.me && S.me.id, ops: S.queue });
+
+// ---------- トースト ----------
+let toastTimer = null;
+export function toast(text, opt = {}) {
+  clearTimeout(toastTimer);
+  S.toast = { text, id: Date.now(), undo: !!opt.undo, error: !!opt.error, chara: opt.chara || null };
+  emit();
+  toastTimer = setTimeout(() => { S.toast = null; if (opt.undo) S.undo = null; emit(); }, opt.undo ? 6500 : opt.chara ? 3800 : 2600);
+}
+export function hideToast() { clearTimeout(toastTimer); S.toast = null; emit(); }
+
+// ---------- ID ----------
+const ALPH = 'abcdefghijklmnopqrstuvwxyz0123456789';
+export function newId(prefix = 'e') {
+  const r = crypto.getRandomValues(new Uint8Array(14));
+  return prefix + [...r].map((b) => ALPH[b % 36]).join('');
+}
+export const myId = () => (S.me ? S.me.id : 'local');
+
+// ---------- 予定の変更 ----------
+function strip(ev) {
+  const { catInfo, canEdit, busy, _pending, upd, by, ...rest } = ev;
+  return rest;
+}
+function applyLocal(op) {
+  if (op.op === 'delete') { delete S.events[op.id]; return; }
+  const prev = S.events[op.event.id];
+  S.events[op.event.id] = { ...(prev || {}), ...op.event, owner: (prev && prev.owner) || myId(), upd: Date.now(), _pending: !!S.me };
+}
+function enqueue(ops) {
+  if (!S.me) return;
+  for (const o of ops) {
+    const id = o.op === 'delete' ? o.id : o.event.id;
+    // 同じ予定への未送信の変更はまとめる
+    const i = S.queue.findIndex((q) => (q.op === 'delete' ? q.id : q.event.id) === id && q.op === o.op && !q.sent);
+    if (i >= 0) S.queue[i] = o; else S.queue.push(o);
+  }
+  persistQueue();
+  scheduleFlush(300);
+}
+
+// 予定を保存（新規・更新）。undo: 元に戻すを出すか
+export function saveEvents(list, { label, undo = true, dedupeDay = false, quiet = false, chara = null } = {}) {
+  const inverse = [];
+  const ops = [];
+  for (const raw of list) {
+    const ev = strip(raw);
+    const prev = S.events[ev.id];
+    inverse.push(prev ? { op: 'upsert', event: strip(prev) } : { op: 'delete', id: ev.id });
+    ops.push({ op: 'upsert', event: ev, ...(dedupeDay ? { dedupeDay: true } : {}) });
+  }
+  ops.forEach(applyLocal);
+  enqueue(ops);
+  persist();
+  if (undo) S.undo = { inverse };
+  if (!quiet) toast(label || '保存しました', { undo, chara });
+  emit();
+}
+export const saveEvent = (ev, opt) => saveEvents([ev], opt);
+
+export function deleteEvents(ids, { label = '削除しました', undo = true } = {}) {
+  const inverse = [];
+  const ops = [];
+  for (const id of ids) {
+    const prev = S.events[id];
+    if (!prev) continue;
+    inverse.push({ op: 'upsert', event: strip(prev) });
+    ops.push({ op: 'delete', id });
+  }
+  ops.forEach(applyLocal);
+  enqueue(ops);
+  persist();
+  if (undo) S.undo = { inverse };
+  toast(label, { undo });
+  emit();
+}
+
+export function runUndo() {
+  const u = S.undo;
+  if (!u) return;
+  S.undo = null;
+  u.inverse.forEach(applyLocal);
+  enqueue(u.inverse);
+  persist();
+  toast('元に戻しました');
+  emit();
+}
+
+// ---------- 設定 ----------
+let settingsDirty = false;
+let settingsTimer = null;
+export function updateSettings(patch) {
+  S.settings = { ...S.settings, ...patch };
+  if (patch.prefs) S.settings.prefs = { ...S.settings.prefs, ...patch.prefs };
+  persist();
+  emit();
+  if (!S.me) return;
+  settingsDirty = true;
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(pushSettings, 700);
+}
+async function pushSettings() {
+  if (!S.me || !settingsDirty) return;
+  try {
+    await put('/api/settings', { settings: S.settings });
+    settingsDirty = false;
+  } catch (e) {
+    if (e.status === 0) return; // オフライン：あとで送る
+    settingsDirty = false;
+    toast(e.message, { error: true });
+  }
+}
+
+export async function setDayMarks(dates, mark) {
+  for (const d of dates) { if (mark) S.dayMarks[d] = mark; else delete S.dayMarks[d]; }
+  persist();
+  emit();
+  if (S.me) {
+    try { await put('/api/daymarks', { dates, mark: mark || null }); } catch (e) { toast(e.message, { error: true }); }
+  }
+}
+
+// ---------- 同期 ----------
+let flushing = false;
+let flushTimer = null;
+export function scheduleFlush(ms = 0) {
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flush, ms);
+}
+export async function flush() {
+  if (!S.me || flushing || S.net.authExpired) return;
+  if (!S.queue.length) return;
+  flushing = true;
+  const batch = S.queue.slice(0, 300);
+  batch.forEach((o) => { o.sent = true; });
+  S.net.syncing = true;
+  emit();
+  let needFull = false;
+  try {
+    const r = await post('/api/events/batch', { ops: batch.map(({ sent, ...o }) => o) }, { timeout: 45000 });
+    S.queue = S.queue.filter((o) => !batch.includes(o));
+    const errors = [];
+    for (const res of r.results || []) {
+      if (res.status === 'error') { errors.push(res.error); needFull = true; }
+      if (res.mappedId && res.mappedId !== res.id) { delete S.events[res.id]; needFull = true; }
+    }
+    if (errors.length) toast(errors[0], { error: true });
+    S.net.error = null;
+  } catch (e) {
+    batch.forEach((o) => { delete o.sent; });
+    if (e.status === 401) { S.net.authExpired = true; }
+    else if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) {
+      // 送れない内容は捨てて、サーバーの状態に合わせる
+      S.queue = S.queue.filter((o) => !batch.includes(o));
+      toast(e.message, { error: true });
+      needFull = true;
+    } else {
+      S.net.error = e.message;
+      scheduleFlush(15000);
+    }
+  } finally {
+    flushing = false;
+    S.net.syncing = false;
+    persistQueue();
+    emit();
+  }
+  if (!S.net.authExpired && !S.net.error) {
+    if (S.queue.length) scheduleFlush(0);
+    else await pull(needFull);
+  }
+}
+
+let pulling = null;
+export function pull(full = false) {
+  if (!S.me) return Promise.resolve();
+  if (pulling) return pulling;
+  pulling = (async () => {
+    S.net.syncing = true;
+    emit();
+    try {
+      const q = full || !S.since ? '' : `?since=${S.since}&epoch=${S.epoch}`;
+      const d = await get('/api/sync' + q, { timeout: 45000 });
+      S.me = d.me;
+      if (!settingsDirty) S.settings = normalizeSettings(d.settings);
+      S.groups = d.groups || [];
+      S.invites = d.invites || [];
+      S.dayMarks = d.dayMarks || {};
+      if (d.full) {
+        const map = {};
+        for (const e of d.events) map[e.id] = e;
+        S.events = map;
+      } else {
+        for (const e of d.events) S.events[e.id] = e;
+        for (const id of d.removed || []) delete S.events[id];
+      }
+      for (const o of S.queue) applyLocal(o);
+      S.since = d.now;
+      S.epoch = d.epoch;
+      S.net.error = null;
+      S.net.authExpired = false;
+      S.net.lastSync = Date.now();
+      if (S.ui.scope !== 'all' && S.ui.scope !== 'mine' && !S.groups.some((g) => g.id === S.ui.scope)) setUi({ scope: 'all' });
+      persist();
+    } catch (e) {
+      if (e.status === 401) S.net.authExpired = true;
+      else S.net.error = e.message;
+    } finally {
+      S.net.syncing = false;
+      pulling = null;
+      emit();
+    }
+  })();
+  return pulling;
+}
+export const syncNow = async () => { await flush(); if (!S.queue.length) await pull(); };
+
+// ---------- 旧バージョン（mc_data_v1）の取り込み ----------
+const LEGACY_CAT = { 'g-family': 'family', 'g-friends': 'friends', 'g-girlfriend': 'date' };
+function legacyEvents() {
+  const raw = readLS(LS.legacy, null);
+  const data = raw && (raw.data || raw);
+  if (!data || !Array.isArray(data.events)) return [];
+  const groupName = new Map((data.groups || []).map((g) => [g.id, g.name]));
+  const byName = { 家族: 'family', 友達: 'friends', 恋人: 'date' };
+  const safe = (id) => ('lg' + String(id || newId('')).replace(/[^A-Za-z0-9_-]/g, '')).slice(0, 60).padEnd(8, '0');
+  const out = [];
+  for (const e of data.events) {
+    if (!e || e.source === 'google' || !isDate(e.date) || !e.title) continue;
+    const cat = LEGACY_CAT[e.groupId] || byName[groupName.get(e.groupId)] || 'private';
+    const timed = !e.allDay && /^\d\d:\d\d$/.test(e.start || '') && /^\d\d:\d\d$/.test(e.end || '');
+    out.push({ id: safe(e.id), kind: 'event', title: String(e.title).slice(0, 200), date: e.date, endDate: e.date, allDay: !timed, start: timed ? e.start : '', end: timed ? e.end : '', cat, loc: e.location || '', memo: e.memo || '', vis: 'private', notify: [], meta: {}, src: 'legacy' });
+  }
+  for (const a of data.anniversaries || []) {
+    if (!a || !a.month || !a.day) continue;
+    const date = `2000-${String(a.month).padStart(2, '0')}-${String(a.day).padStart(2, '0')}`;
+    if (!isDate(date)) continue;
+    out.push({ id: safe(a.id), kind: 'anniv', title: a.title || '記念日', date, endDate: date, allDay: true, cat: 'anniv', rrule: { freq: 'yearly', clamp: true }, meta: { annivType: a.kind === '誕生日' ? 'birthday' : 'other' }, notify: [9540], vis: 'private', src: 'legacy' });
+  }
+  return out;
+}
+
+// ---------- 起動・ログイン ----------
+function loadGuest() {
+  const g = readLS(LS.guest, null);
+  S.me = null;
+  S.settings = normalizeSettings(g && g.settings);
+  S.events = (g && g.events) || {};
+  S.dayMarks = (g && g.dayMarks) || {};
+  S.groups = [];
+  S.invites = [];
+  S.queue = [];
+  if (!localStorage.getItem(LS.legacyDone)) {
+    const legacy = legacyEvents();
+    for (const e of legacy) if (!S.events[e.id]) S.events[e.id] = { ...e, owner: 'local' };
+    localStorage.setItem(LS.legacyDone, String(Date.now())); // 旧データ自体は消さずに残す
+    if (legacy.length) {
+      S.settings.onboarded = true;
+      persist();
+    }
+  }
+}
+function loadAccountCache(acct) {
+  S.me = acct.me;
+  S.settings = normalizeSettings(acct.settings);
+  S.events = acct.events || {};
+  S.groups = acct.groups || [];
+  S.invites = acct.invites || [];
+  S.dayMarks = acct.dayMarks || {};
+  S.since = acct.since || 0;
+  S.epoch = acct.epoch || 0;
+  if (acct.config) S.config = acct.config;
+  const q = readLS(LS.queue, null);
+  S.queue = q && q.user === acct.me.id ? q.ops || [] : [];
+  S.queue.forEach((o) => { delete o.sent; });
+}
+
+export async function boot() {
+  const acct = readLS(LS.acct, null);
+  get('/api/config').then((c) => { S.config = c; emit(); }).catch(() => {});
+  if (acct && acct.me) {
+    loadAccountCache(acct);
+    S.booting = false;
+    emit();
+    await flush();
+    await pull(!S.since);
+  } else {
+    loadGuest();
+    S.booting = false;
+    emit();
+    // 以前ログインしたクッキーが残っている場合
+    try {
+      const { me } = await get('/api/me', { timeout: 8000 });
+      if (me) await enterAccount(me, { keepGuest: true });
+    } catch {}
+  }
+  setInterval(() => { if (document.visibilityState === 'visible' && S.me) syncNow(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.me) syncNow(); });
+  window.addEventListener('online', () => { S.net.online = true; emit(); if (S.me) syncNow(); });
+  window.addEventListener('offline', () => { S.net.online = false; emit(); });
+}
+
+export function guestEventCount() {
+  const g = readLS(LS.guest, null);
+  return g && g.events ? Object.values(g.events).filter((e) => e.owner === 'local' || !e.owner).length : 0;
+}
+
+async function enterAccount(me, { keepGuest } = {}) {
+  const sameUser = readLS(LS.acct, null)?.me?.id === me.id;
+  S.me = me;
+  S.net.authExpired = false;
+  if (!sameUser) {
+    S.events = {};
+    S.groups = [];
+    S.since = 0;
+    S.epoch = 0;
+    S.queue = [];
+    S.settings = defaultSettings();
+  }
+  void keepGuest;
+  emit();
+  await flush();
+  await pull(true);
+}
+
+export async function login(email, password) {
+  const { me } = await post('/api/login', { email, password });
+  await enterAccount(me);
+  return me;
+}
+export async function register(email, password, name) {
+  const { me } = await post('/api/register', { email, password, name });
+  await enterAccount(me);
+  return me;
+}
+
+// ログイン前にこの端末で使っていたデータをアカウントへ
+export async function uploadGuestData() {
+  const g = readLS(LS.guest, null);
+  if (!g) return 0;
+  const evs = Object.values(g.events || {}).filter((e) => !e.owner || e.owner === 'local');
+  if (g.settings) {
+    const gs = normalizeSettings(g.settings);
+    const cur = S.settings;
+    // テンプレート・カテゴリは、アカウント側が初期状態ならこの端末の内容を使う
+    const patch = {};
+    if (JSON.stringify(cur.templates) === JSON.stringify(defaultSettings().templates)) patch.templates = gs.templates;
+    if (JSON.stringify(cur.categories) === JSON.stringify(defaultSettings().categories)) patch.categories = gs.categories;
+    if (Object.keys(patch).length) updateSettings(patch);
+  }
+  if (evs.length) saveEvents(evs.map((e) => ({ ...e, vis: 'private', groups: [], members: [] })), { undo: false, quiet: true, dedupeDay: false });
+  writeLS(LS.guest, { settings: g.settings, events: {}, dayMarks: g.dayMarks || {} });
+  await syncNow();
+  return evs.length;
+}
+
+export async function logout() {
+  try { await post('/api/logout'); } catch {}
+  localStorage.removeItem(LS.acct);
+  localStorage.removeItem(LS.queue);
+  loadGuest();
+  S.since = 0;
+  S.epoch = 0;
+  S.net.authExpired = false;
+  setUi({ scope: 'all' });
+  emit();
+}
+
+// アカウント削除など：サーバーから完全に消えた後
+export function forgetAccount() {
+  localStorage.removeItem(LS.acct);
+  localStorage.removeItem(LS.queue);
+  loadGuest();
+  emit();
+}
+
+// ---------- 参照用 ----------
+export function peopleMap() {
+  const m = new Map();
+  if (S.me) m.set(S.me.id, { id: S.me.id, name: S.me.name, color: S.me.color, me: true });
+  for (const g of S.groups) for (const p of g.members) if (!m.has(p.id)) m.set(p.id, { ...p });
+  return m;
+}
+export const categoryOf = (ev) => {
+  if (ev.catInfo) return { id: ev.cat, ...ev.catInfo };
+  return S.settings.categories.find((c) => c.id === ev.cat) || null;
+};
+export const groupById = (id) => S.groups.find((g) => g.id === id);
