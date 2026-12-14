@@ -28,7 +28,7 @@ async function scenario(title, { syncDelay, waitAfterFab }) {
     await ctx.addInitScript(() => { localStorage.setItem('mc2_onboarded', '1'); localStorage.setItem('mc2_first_saved', '1'); });
     const page = await ctx.newPage();
     // 通信が遅い環境を再現：受信（/api/sync）の結果を遅れて画面に届ける
-    await page.route('**/api/sync*', async (route) => { const res = await route.fetch(); const body = await res.text(); await new Promise((r) => setTimeout(r, syncDelay)); await route.fulfill({ response: res, body }); });
+    await page.route('**/api/sync*', async (route) => { try { const res = await route.fetch(); const body = await res.text(); await new Promise((r) => setTimeout(r, syncDelay)); await route.fulfill({ response: res, body }); } catch { /* テスト終了で閉じた後の通信は無視 */ } });
     await page.goto(base + '/');
     await page.waitForSelector('.fab');
     await page.waitForTimeout(waitAfterFab);
@@ -52,6 +52,7 @@ async function scenario(title, { syncDelay, waitAfterFab }) {
     const head = await page.evaluate(() => { const e = document.querySelector('.wk-head div'); return e ? e.textContent : ''; });
     ok(head === '月', `画面：週の始まりが月曜のまま（${head}）`);
   } finally {
+    for (const c of b.contexts()) for (const p of c.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
     await b.close();
     await call('POST', '/api/account/delete', { password: pw });
   }
