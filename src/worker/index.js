@@ -1,4 +1,5 @@
 import { handleApi, handleFeed, handleGoogleCallback } from './api.js';
+import { handleWeatherApi } from './weather.js';
 import { HttpError, json } from './util.js';
 import { ensureSchema } from './schema.js';
 import { runCron } from './cron.js';
@@ -9,7 +10,7 @@ const SECURITY = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
   'x-frame-options': 'DENY',
-  'permissions-policy': 'camera=(self), microphone=(), geolocation=()',
+  'permissions-policy': 'camera=(self), microphone=(), geolocation=(self)',
 };
 const CSP = [
   "default-src 'self'",
@@ -52,6 +53,10 @@ export default {
     try {
       if (path.startsWith('/api/') || path.startsWith('/feed/')) await ensureSchema(env);
       if (path === '/api/google/callback') return await handleGoogleCallback(env, url);
+      if (path === '/api/weather' || path.startsWith('/api/geo/')) {
+        const r = await handleWeatherApi(request, env, url);
+        if (r) return r;
+      }
       if (path.startsWith('/api/')) return await handleApi(request, env, url, ctx);
       if (path.startsWith('/feed/')) return await handleFeed(env, url);
       if (path === '/privacy') return new Response(privacyHtml(env), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600', ...SECURITY } });

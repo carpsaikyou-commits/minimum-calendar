@@ -32,16 +32,25 @@ export async function getSession(env, request) {
     return null;
   }
   s.token = token;
-  return s; // {userId, email, exp}
+  s.key = key;
+  return s; // {userId, email, exp, gen}
 }
 
 export async function createSession(env, user) {
   const token = randomHex(32);
   const exp = Date.now() + SESSION_DAYS * 86400000;
-  await env.MC.put('sess:' + (await sha256hex(token)), JSON.stringify({ userId: user.id, email: user.email, exp }), {
+  await env.MC.put('sess:' + (await sha256hex(token)), JSON.stringify({ userId: user.id, email: user.email, exp, gen: user.sess_gen || 0 }), {
     expirationTtl: SESSION_DAYS * 86400,
   });
   return token;
+}
+
+// 使っている端末のログインを保つ：有効期限が残り20日を切ったら、30日に延ばす
+export async function renewSession(env, s) {
+  if (!s || !s.key || s.exp - Date.now() > 20 * 86400000) return null;
+  const exp = Date.now() + SESSION_DAYS * 86400000;
+  await env.MC.put(s.key, JSON.stringify({ userId: s.userId, email: s.email, exp, gen: s.gen || 0 }), { expirationTtl: SESSION_DAYS * 86400 });
+  return sessionCookie(s.token, SESSION_DAYS * 86400);
 }
 
 export async function destroySession(env, request) {
@@ -61,11 +70,95 @@ export async function userForSession(env, s) {
     const lu = await importLegacyUser(env, String(s.email).toLowerCase());
     if (lu && lu.id === s.userId) u = lu;
   }
+  // パスワードを再設定すると世代が変わり、それより前のログインは無効になる
+  if (u && (u.sess_gen || 0) !== (s.gen || 0)) return null;
   return u;
 }
 
 export function publicMe(u) {
-  return { id: u.id, email: u.email, name: u.name, color: u.color, createdAt: u.created_at };
+  return { id: u.id, email: u.email, name: u.name, color: u.color, createdAt: u.created_at, recoveryAt: u.recovery_at || null };
+}
+
+// ---------- 復元コード（パスワードを忘れたとき用。サーバーにはハッシュだけを保存） ----------
+const RC_ALPH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 紛らわしい I O 0 1 を除いた32文字
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40);
+const codeHash = (userId, code) => sha256hex('mc-recovery:' + userId + ':' + normCode(code));
+
+export async function createRecoveryCode(env, user) {
+  const b = crypto.getRandomValues(new Uint8Array(20));
+  let raw = '';
+  for (const x of b) raw += RC_ALPH[x & 31];
+  const code = raw.match(/.{4}/g).join('-'); // 20文字（約100ビット）
+  const now = Date.now();
+  await env.DB.prepare('UPDATE users SET recovery_hash = ?, recovery_at = ?, updated_at = ? WHERE id = ?').bind(await codeHash(user.id, code), now, now, user.id).run();
+  return { code, at: now };
+}
+
+async function setPassword(env, user, password, { logoutOthers }) {
+  if (password.length < 8) fail(400, '新しいパスワードは8文字以上にしてください');
+  if (password.length > 200) fail(400, 'パスワードが長すぎます');
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const h = await hashPassword(password, salt);
+  const gen = (user.sess_gen || 0) + (logoutOthers ? 1 : 0);
+  await env.DB.prepare('UPDATE users SET salt = ?, hash = ?, sess_gen = ?, updated_at = ? WHERE id = ?')
+    .bind(b64encode(salt), b64encode(h), gen, Date.now(), user.id).run();
+  return { ...user, sess_gen: gen };
+}
+
+// 復元コードでパスワードを再設定する。使った復元コードは無効になり、新しいコードを発行する
+export async function resetWithCode(env, body) {
+  const email = str(body.email, 200).toLowerCase();
+  const password = String(body.password || '');
+  const failKey = 'rfail:' + email;
+  const fails = parseInt((await env.MC.get(failKey)) || '0', 10);
+  if (fails >= 5) fail(429, '試行回数が多すぎます。1時間ほど待ってからお試しください');
+  let user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
+  if (!user) user = await importLegacyUser(env, email);
+  const ok = user && user.recovery_hash && timingSafeEqual(new TextEncoder().encode(await codeHash(user.id, body.code)), new TextEncoder().encode(user.recovery_hash));
+  if (!ok) {
+    await env.MC.put(failKey, String(fails + 1), { expirationTtl: 3600 });
+    fail(401, 'メールアドレスまたは復元コードが違います');
+  }
+  if (password.length < 8) fail(400, '新しいパスワードは8文字以上にしてください');
+  await env.MC.delete(failKey);
+  await env.MC.delete('fail:' + email);
+  const u2 = await setPassword(env, user, password, { logoutOthers: true });
+  const rc = await createRecoveryCode(env, u2);
+  return { user: { ...u2, recovery_at: rc.at }, code: rc.code };
+}
+
+// ---------- メールでの再設定（メール送信サービスを設定した場合だけ有効） ----------
+export const mailConfigured = (env) => !!(env.RESEND_API_KEY && env.MAIL_FROM);
+
+export async function requestResetMail(env, email, origin) {
+  email = str(email, 200).toLowerCase();
+  if (!mailConfigured(env) || !emailOk(email)) return;
+  const user = await env.DB.prepare('SELECT id, email FROM users WHERE email = ?').bind(email).first();
+  if (!user) return; // 登録の有無は返さない
+  const token = randomHex(32);
+  await env.MC.put('reset:' + (await sha256hex(token)), JSON.stringify({ userId: user.id, exp: Date.now() + 30 * 60000 }), { expirationTtl: 1800 });
+  const link = `${origin}/?reset=${token}`;
+  const text = `ミニマムカレンダーのパスワード再設定のご案内です。\n\n下のリンクを開いて、新しいパスワードを設定してください（30分間有効・1回のみ）。\n${link}\n\nこのメールに心当たりがない場合は、何もせずに削除してください。パスワードは変更されません。`;
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [user.email], subject: 'パスワードの再設定', text }),
+  });
+  if (!r.ok) console.log('mail', r.status);
+}
+
+export async function resetWithToken(env, body) {
+  const token = String(body.token || '');
+  if (!/^[0-9a-f]{64}$/.test(token)) fail(400, 'リンクが正しくありません');
+  const key = 'reset:' + (await sha256hex(token));
+  const t = parseJ(await env.MC.get(key), null);
+  if (!t || Date.now() > t.exp) fail(410, 'リンクの有効期限が切れています。もう一度メールを送ってください');
+  const user = await getUser(env, t.userId);
+  if (!user) fail(410, 'リンクの有効期限が切れています');
+  const password = String(body.password || '');
+  if (password.length < 8) fail(400, '新しいパスワードは8文字以上にしてください');
+  await env.MC.delete(key);
+  return setPassword(env, user, password, { logoutOthers: true });
 }
 
 // 旧版（KV）のアカウントを D1 に取り込む
@@ -126,11 +219,7 @@ export async function changePassword(env, user, body) {
   const next = String(body.next || '');
   const hash = await hashPassword(cur, b64decode(user.salt));
   if (!timingSafeEqual(hash, b64decode(user.hash))) fail(401, '現在のパスワードが違います');
-  if (next.length < 8) fail(400, '新しいパスワードは8文字以上にしてください');
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const h2 = await hashPassword(next, salt);
-  await env.DB.prepare('UPDATE users SET salt = ?, hash = ?, updated_at = ? WHERE id = ?')
-    .bind(b64encode(salt), b64encode(h2), Date.now(), user.id).run();
+  return setPassword(env, user, next, { logoutOthers: !!body.logoutOthers });
 }
 
 export async function verifyPassword(user, password) {

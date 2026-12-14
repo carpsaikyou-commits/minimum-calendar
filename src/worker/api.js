@@ -1,5 +1,6 @@
+import * as SS from './shiftshare.js';
 import { json, fail, readJson, str, parseJ, rateLimit, randomHex, sha256hex, encrypt, decrypt, HttpError } from './util.js';
-import { getSession, createSession, destroySession, sessionCookie, register, login, getUser, publicMe, changePassword, verifyPassword, legacyDataFor, userForSession, USER_COLORS } from './auth.js';
+import { getSession, createSession, destroySession, sessionCookie, register, login, getUser, publicMe, changePassword, verifyPassword, legacyDataFor, userForSession, USER_COLORS, renewSession, createRecoveryCode, resetWithCode, resetWithToken, requestResetMail, mailConfigured } from './auth.js';
 import { loadCircle, visibleEvents, changedEvents, applyOps } from './events.js';
 import * as G from './groups.js';
 import { availability } from './avail.js';
@@ -40,6 +41,14 @@ async function importLegacy(env, user) {
         if (!isDate(date)) continue;
         ops.push({ op: 'upsert', event: { id: safe(a.id), kind: 'anniv', title: a.title || '記念日', date, endDate: date, allDay: true, cat: 'anniv', rrule: { freq: 'yearly', clamp: true }, meta: { annivType: a.kind === '誕生日' ? 'birthday' : 'other' }, notify: [1440 * 7 - 540], vis: 'private', src: 'legacy' } });
       }
+      // 同じIDの予定がほかの人のものとしてすでにある場合（旧版の短いIDの重なり）は、この人専用のIDにする
+      const ids = ops.map((o) => o.event.id);
+      const taken = new Set();
+      for (let i = 0; i < ids.length; i += 300) {
+        const rows = (await env.DB.prepare('SELECT id FROM events WHERE id IN (SELECT value FROM json_each(?)) AND owner_id != ?').bind(JSON.stringify(ids.slice(i, i + 300)), user.id).all()).results;
+        for (const r of rows) taken.add(r.id);
+      }
+      for (const o of ops) if (taken.has(o.event.id)) o.event.id = ('lg' + (await sha256hex(user.id + ':' + o.event.id)).slice(0, 24));
       let okN = 0;
       for (let i = 0; i < ops.length; i += 300) {
         const res = await applyOps(env, user.id, ops.slice(i, i + 300));
@@ -82,12 +91,33 @@ export async function handleApi(request, env, url, ctx) {
     if (!(await rateLimit(env, 'reg:' + ip, 20, 3600))) fail(429, 'しばらく時間をおいてからお試しください');
     const u = await register(env, await readJson(request));
     const token = await createSession(env, u);
-    return json({ me: { ...u } }, 201, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) });
+    // パスワードを忘れたときのための復元コード（このときだけ表示）
+    const rc = await createRecoveryCode(env, u);
+    return json({ me: { ...u, recoveryAt: rc.at }, recoveryCode: rc.code }, 201, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) });
   }
   if (path === '/api/login' && method === 'POST') {
     const u = await login(env, await readJson(request));
     const token = await createSession(env, u);
     return json({ me: publicMe(u) }, 200, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) });
+  }
+  if (path === '/api/password/reset' && method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') || 'x';
+    if (!(await rateLimit(env, 'pwr:' + ip, 20, 3600))) fail(429, 'しばらく時間をおいてからお試しください');
+    const b = await readJson(request);
+    let u, code = null;
+    if (b.token) u = await resetWithToken(env, b);
+    else ({ user: u, code } = await resetWithCode(env, b));
+    const token = await createSession(env, u);
+    return json({ me: publicMe(u), recoveryCode: code }, 200, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) });
+  }
+  if (path === '/api/password/forgot' && method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') || 'x';
+    if (!mailConfigured(env)) fail(400, 'メールでの再設定は、現在ご利用いただけません');
+    const b = await readJson(request);
+    const email = str(b.email, 200).toLowerCase();
+    if (!(await rateLimit(env, 'pwf:' + ip, 5, 3600)) || !(await rateLimit(env, 'pwfe:' + email, 3, 3600))) fail(429, 'しばらく時間をおいてからお試しください');
+    await requestResetMail(env, email, url.origin);
+    return json({ ok: true });
   }
   if (path === '/api/logout' && method === 'POST') {
     await destroySession(env, request);
@@ -100,13 +130,16 @@ export async function handleApi(request, env, url, ctx) {
   }
   if (path === '/api/config' && method === 'GET') {
     const ai = aiProvider(env);
-    return json({ ai, google: X.googleConfigured(env) });
+    return json({ ai, google: X.googleConfigured(env), mailReset: mailConfigured(env) });
   }
 
   if (path === '/api/me' && method === 'GET') { // ログインしていなければ me: null
     const s = await getSession(env, request);
     const u = s ? await userForSession(env, s) : null;
-    if (u) return json({ me: publicMe(u) });
+    if (u) {
+      const cookie = await renewSession(env, s);
+      return json({ me: publicMe(u) }, 200, cookie ? { 'set-cookie': cookie } : {});
+    }
     // ログインしていない、またはアカウントが見つからない古いログイン情報は、ログアウト状態として返す
     if (!s) return json({ me: null });
     await destroySession(env, request);
@@ -124,8 +157,19 @@ export async function handleApi(request, env, url, ctx) {
     return json({ me: { ...publicMe(user), name, color } });
   }
   if (path === '/api/password' && method === 'POST') {
-    await changePassword(env, user, await readJson(request));
-    return json({ ok: true });
+    const b = await readJson(request);
+    const u2 = await changePassword(env, user, b);
+    if (!b.logoutOthers) return json({ ok: true });
+    // ほかの端末をログアウトし、この端末は新しいログインに切り替える
+    await destroySession(env, request);
+    const token = await createSession(env, u2);
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(token, SESSION_MAX_AGE) });
+  }
+  if (path === '/api/recovery' && method === 'POST') {
+    const b = await readJson(request);
+    if (!(await verifyPassword(user, b.password))) fail(401, 'パスワードが違います');
+    const rc = await createRecoveryCode(env, user);
+    return json({ code: rc.code, at: rc.at });
   }
   if (path === '/api/account/delete' && method === 'POST') {
     const b = await readJson(request);
@@ -135,6 +179,7 @@ export async function handleApi(request, env, url, ctx) {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM event_shares WHERE event_id IN (SELECT id FROM events WHERE owner_id = ?)').bind(me),
       env.DB.prepare('DELETE FROM events WHERE owner_id = ?').bind(me),
+      env.DB.prepare(`DELETE FROM shift_shares WHERE owner_id = ?1 OR (target_type = 'user' AND target_id = ?1)`).bind(me),
       env.DB.prepare('DELETE FROM day_marks WHERE user_id = ?').bind(me),
       env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(me),
       env.DB.prepare('DELETE FROM ics_subs WHERE user_id = ?').bind(me),
@@ -166,7 +211,20 @@ export async function handleApi(request, env, url, ctx) {
       invites: await G.pendingInvitesFor(env, me, user.email),
       dayMarks: Object.fromEntries(marks.map((m) => [m.date, m.mark])),
       events, removed, full, now, epoch: fresh.epoch,
+      shiftShares: { mine: await SS.listMyRules(env, me), incoming: SS.incomingFor(circle) },
     });
+  }
+  // ---------- シフトの共有ルール ----------
+  if (path === '/api/shift-shares' && method === 'GET') {
+    const circle = await loadCircle(env, me);
+    return json({ mine: await SS.listMyRules(env, me), incoming: SS.incomingFor(circle) });
+  }
+  if (path === '/api/shift-shares' && method === 'PUT') {
+    const circle = await loadCircle(env, me);
+    return json({ mine: await SS.saveRules(env, me, circle, await readJson(request)) });
+  }
+  if (path === '/api/shift-shares' && method === 'DELETE') {
+    return json({ mine: await SS.deleteRule(env, me, { type: url.searchParams.get('type'), id: url.searchParams.get('id') }) });
   }
   if (path === '/api/events/batch' && method === 'POST') {
     const b = await readJson(request, 2_000_000);

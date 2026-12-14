@@ -2,6 +2,7 @@
 import { fail, str, parseJ, uuid } from './util.js';
 import { isDate, isTime, addDays, diffDays } from '../shared/dates.js';
 import { validRrule } from '../shared/recur.js';
+import { rulesForViewer, shiftRuleAccess, mergeAccess, presentShift } from './shiftshare.js';
 
 const KINDS = ['event', 'shift', 'anniv'];
 const VIS = ['private', 'groups', 'members'];
@@ -49,7 +50,9 @@ export async function loadCircle(env, userId) {
     groupMembers.get(r.group_id).add(r.user_id);
     if (r.user_id !== userId) coMembers.add(r.user_id);
   }
-  return { userId, roles, groupMembers, coMembers };
+  // シフトの共有ルール（自分または自分のグループに向けたもの）
+  const shiftRules = await rulesForViewer(env, userId, [...roles.keys()]);
+  return { userId, roles, groupMembers, coMembers, shiftRules };
 }
 
 async function sharesFor(env, ids) {
@@ -68,8 +71,15 @@ async function sharesFor(env, ids) {
   return map;
 }
 
-// ある予定が viewer から見えるか（見える場合はどのグループ経由か）
+// ある予定が viewer から見えるか（予定ごとの共有と、シフトの共有ルールの両方を見る）
 export function access(ev, shares, circle) {
+  const base = shareAccess(ev, shares, circle);
+  if (ev.owner_id === circle.userId || ev.kind !== 'shift' || ev.deleted_at) return base;
+  return mergeAccess(base, shiftRuleAccess(ev, circle));
+}
+
+// 予定ごとの共有（event_shares）による判定
+function shareAccess(ev, shares, circle) {
   const me = circle.userId;
   if (ev.owner_id === me) {
     const gs = shares.filter((s) => s.target_type === 'group');
@@ -119,6 +129,7 @@ async function ownerCats(env, ownerIds) {
 
 export function present(row, acc, cats) {
   const e = rowToEvent(row);
+  if (acc.shift) return presentShift(e, acc);
   if (acc.level === 'owner') {
     e.groups = acc.groups;
     e.busyGroups = acc.busyGroups;
@@ -154,6 +165,14 @@ export async function visibleEvents(env, circle) {
        OR (s.target_type = 'user' AND e.visibility = 'members' AND s.target_id = ?1)
      )`
   ).bind(me, JSON.stringify(groupIds)).all()).results;
+  // シフトの共有ルールで見られる相手のシフト
+  if (circle.shiftRules.size) {
+    const seen = new Set(shared.map((r) => r.id));
+    const rows = (await env.DB.prepare(
+      `SELECT * FROM events WHERE owner_id IN (SELECT value FROM json_each(?)) AND kind = 'shift' AND deleted_at IS NULL`
+    ).bind(JSON.stringify([...circle.shiftRules.keys()])).all()).results;
+    for (const r of rows) if (!seen.has(r.id)) shared.push(r);
+  }
   const all = own.concat(shared);
   const shares = await sharesFor(env, all.map((r) => r.id));
   const cats = await ownerCats(env, [...new Set(shared.map((r) => r.owner_id))]);
@@ -184,7 +203,8 @@ export async function changedEvents(env, circle, since) {
     }
     // 一度も共有されていない他人の予定については何も伝えない（更新の有無も知らせない）
     const sh = shares.get(r.id) || [];
-    if (!sh.length) continue;
+    const ruled = r.kind === 'shift' && circle.shiftRules.has(r.owner_id);
+    if (!sh.length && !ruled) continue;
     if (r.deleted_at) { removed.push(r.id); continue; }
     const acc = access(r, sh, circle);
     if (acc) events.push(present(r, acc, cats));
@@ -226,6 +246,11 @@ function cleanEvent(inp, me) {
   for (const k of ['tpl', 'short', 'color', 'annivType', 'importId', 'icsUid']) if (meta[k] != null) m[k] = str(meta[k], 80);
   if (meta.isOff) m.isOff = true;
   if (meta.baseYear && Number(meta.baseYear) > 1900 && Number(meta.baseYear) < 2200) m.baseYear = Number(meta.baseYear);
+  // 予定の場所の地域（天気用。市区町村程度の位置）
+  if (meta.geo && typeof meta.geo === 'object') {
+    const lat = Number(meta.geo.lat), lon = Number(meta.geo.lon);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) m.geo = { n: str(meta.geo.n, 80), lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000 };
+  }
   e.meta = m;
   e.groups = Array.isArray(inp.groups) ? [...new Set(inp.groups.map((g) => str(g, 64)))].slice(0, 20) : [];
   e.busyGroups = Array.isArray(inp.busyGroups) ? inp.busyGroups.map((g) => str(g, 64)).filter((g) => e.groups.includes(g)) : [];
@@ -257,7 +282,10 @@ function shareStatements(env, e, hadShares) {
   return stmts;
 }
 
-// ops: [{op:'upsert', event, dedupeDay?} | {op:'delete', id}]
+// 別の端末・別のメンバーが先に変更していたか（base：端末が編集を始めた時点のサーバーの更新時刻）
+const isConflict = (o, row) => !o.force && o.base != null && Number.isFinite(Number(o.base)) && Number(row.updated_at) > Number(o.base);
+
+// ops: [{op:'upsert', event, dedupeDay?, base?, force?} | {op:'delete', id, base?, force?}]
 export async function applyOps(env, me, ops) {
   if (!Array.isArray(ops) || !ops.length) fail(400, '操作がありません');
   if (ops.length > 400) fail(400, '一度に登録できるのは400件までです');
@@ -289,6 +317,8 @@ export async function applyOps(env, me, ops) {
         if (!row) { results.push({ id, status: 'ok' }); continue; }
         if (row.owner_id !== me) fail(403, '他の人の予定は削除できません');
         if (row.source === 'icsub' || row.source === 'google') fail(403, '外部カレンダーの予定はここでは削除できません');
+        if (row.deleted_at) { results.push({ id, status: 'ok' }); continue; }
+        if (isConflict(o, row)) { results.push({ id, status: 'conflict' }); continue; }
         stmts.push(env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ?, updated_by = ? WHERE id = ?').bind(now, now, me, id));
         results.push({ id, status: 'ok' });
         continue;
@@ -296,6 +326,7 @@ export async function applyOps(env, me, ops) {
       if (o.op !== 'upsert' || !o.event) fail(400, '操作が不正です');
       const e = cleanEvent(o.event, me);
       let row = existing.get(e.id);
+      if (row && isConflict(o, row)) { results.push({ id: e.id, status: 'conflict' }); continue; }
       if (!row && o.dedupeDay && e.kind === 'shift' && shiftByDate.has(e.date)) {
         const prev = shiftByDate.get(e.date);
         const same = prev.title === e.title && (prev.start_time || null) === e.start && (prev.end_time || null) === e.end && !!prev.all_day === e.allDay;

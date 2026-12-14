@@ -9,6 +9,8 @@ import { myShiftOn, hm, dayTone, monthWeeks } from '../lib/cal.js';
 import { todayLocal, parts, addMonths, WD, dow, ymd, pad, isTime } from '../../shared/dates.js';
 import { shiftEvent } from './shiftOps.js';
 import { openAuth } from './Auth.jsx';
+import { ReaderShare } from './ShiftShare.jsx';
+import { shareShifts, targetInfo, monthRange, rulesCovering } from '../lib/shiftShare.js';
 
 const MAX_IMAGES = 4;
 const MAX_SIDE = 2000;
@@ -135,6 +137,7 @@ export function ShiftReader(props) {
   const [person, setPerson] = useState(null);
   const [rows, setRows] = useState([]);
   const [done, setDone] = useState(null);
+  const [shareSel, setShareSel] = useState({ targets: [], level: 'full', auto: true });
   const [consent, setConsent] = useState(() => localStorage.getItem('mc2_ai_consent') === '1');
   const ai = S.config.ai;
 
@@ -219,7 +222,17 @@ export function ShiftReader(props) {
     const first = !localStorage.getItem('mc2_first_ai');
     if (first) localStorage.setItem('mc2_first_ai', '1');
     saveEvents(evs, { label: `${evs.length}件のシフトを登録しました`, dedupeDay: true });
-    setDone({ count: evs.length, newN: list.filter((x) => x.status === 'new').length, chN: list.filter((x) => x.status === 'change').length, first, month: rows[0] && rows[0].date });
+    // 共有先を選んだ場合：読み取った月のシフトを共有（シフトは複製せず、共有のルールだけを保存）
+    const dates = list.map((x) => x.date).sort();
+    let sharedTo = rulesCovering(dates).map(targetInfo).filter(Boolean).map((x) => x.name);
+    if (shareSel.targets.length && dates.length) {
+      const from = monthRange(dates[0]).from, to = monthRange(dates[dates.length - 1]).to;
+      const names = shareSel.targets.map(targetInfo).filter(Boolean).map((x) => x.name);
+      sharedTo = [...new Set([...sharedTo, ...names])];
+      shareShifts({ targets: shareSel.targets, level: shareSel.level, from, to, auto: shareSel.auto })
+        .catch((e) => toast(`共有できませんでした：${e.message}`, { error: true }));
+    }
+    setDone({ sharedTo, count: evs.length, newN: list.filter((x) => x.status === 'new').length, chN: list.filter((x) => x.status === 'change').length, first, month: rows[0] && rows[0].date });
     // ほかの人の読み取り結果は残さない
     setResult(null);
     setPerson(null);
@@ -328,6 +341,7 @@ export function ShiftReader(props) {
       )}
 
       {step === 'preview' && <Preview rows={rows} setRows={setRows} result={result} person={person} onBack={() => setStep(result.people.filter((p) => p.shifts.length).length > 1 ? 'person' : 'source')} />}
+      {step === 'preview' && <ReaderShare dates={rows.filter((x) => x.include).map((x) => x.date)} value={shareSel} onChange={setShareSel} />}
 
       {step === 'done' && done && (
         <div style="padding-top:10px">
@@ -335,7 +349,8 @@ export function ShiftReader(props) {
             <b>{done.count}件のシフトを登録しました！</b><br />
             <span class="small muted">新規 {done.newN}件・変更 {done.chN}件。直後なら「元に戻す」で取り消せます。</span>
           </Chara>
-          <div class="notice" style="margin-top:18px"><Icon name="lock" size={18} />読み取りに使った画像は保存せず、破棄しました。登録したのはあなたのシフトだけです。</div>
+          {done.sharedTo && done.sharedTo.length > 0 && <div class="notice" style="margin-top:18px;background:var(--save-bg);color:var(--save)"><Icon name="users" size={18} />{done.sharedTo.join('・')}にも共有されています。</div>}
+          <div class="notice" style="margin-top:12px"><Icon name="lock" size={18} />読み取りに使った画像は保存せず、破棄しました。登録したのはあなたのシフトだけです。</div>
         </div>
       )}
     </Sheet>

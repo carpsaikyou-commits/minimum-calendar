@@ -93,9 +93,12 @@ console.log('■ はじめての人');
   await page.fill('.sheet input[autocomplete="new-password"], .sheet input[type="password"]', 'flow-password-1');
   await page.click('.sheet-f .btn.primary'); await wait(page, 1500);
   await shot(page, 'f06-after-register');
-  const up = await page.$('.sheet-f button:has-text("保存する")');
+  const up = await page.$('.sheet-f button:text-is("保存する")');
   ok(!!up, 'この端末の予定をアカウントに移す案内が出る');
   if (up) { await up.click(); await wait(page, 1500); }
+  ok(await page.$('.rc-code'), '続けて復元コード（パスワードを忘れたとき用）を表示');
+  await shot(page, 'f06b-recovery');
+  if (await page.$('.rc-code')) { await page.click('.sheet-f .btn.primary'); await wait(page, 600); }
   const sync = await page.evaluate(async () => (await fetch('/api/sync', { headers: { 'x-mc': '1' } })).json());
   ok(sync.events && sync.events.filter((e) => e.title === 'テスト予定').length === 2, 'ログイン前の予定がサーバーに保存される');
   ok(sync.events && sync.events.filter((e) => e.kind === 'shift').length === 2, 'ログイン前のシフトもサーバーに保存される');

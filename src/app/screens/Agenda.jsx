@@ -9,6 +9,7 @@ import { addDays, todayLocal, parts, WD, dow, nowJST, toMin } from '../../shared
 import { EvRow } from './Calendar.jsx';
 import { newEvent, openEvent } from './EventSheet.jsx';
 import { InviteBanners } from './Share.jsx';
+import { TodayWeather } from './Weather.jsx';
 
 export function AgendaScreen() {
   const [days, setDays] = useState(30);
@@ -39,6 +40,7 @@ export function AgendaScreen() {
           <div class="d num">{tm}月{td}日（{WD[dow(today)]}）</div>
         </div>
       </div>
+      <TodayWeather />
       <InviteBanners />
       {empty ? (
         <div class="card pinky" style="padding:20px 18px">

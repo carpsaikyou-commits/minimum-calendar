@@ -1,15 +1,17 @@
 // プロフィール・設定（右上のアイコンから）
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
-import { S, updateSettings, logout, forgetAccount, syncNow, toast, saveEvents, newId, myId, emit, pull } from '../lib/store.js';
+import { S, updateSettings, logout, forgetAccount, syncNow, syncState, guestEventCount, uploadGuestData, toast, saveEvents, newId, myId, emit, pull } from '../lib/store.js';
 import { get, post, patch, del } from '../lib/api.js';
 import { Sheet, openSheet, closeSheet, Seg, Switch, Avatar, confirmDialog, copyText, openMenu } from '../ui.jsx';
 import { colorVars, COLOR_KEYS, pal, USER_COLORS, CATEGORY_ICONS, DEFAULT_CATEGORIES, NOTIFY_TIMED, annivType } from '../lib/defaults.js';
 import { isMine, nextAnniv, dayLabel } from '../lib/cal.js';
 import { todayLocal, parts } from '../../shared/dates.js';
 import { parseIcs, buildIcs } from '../../shared/ics.js';
-import { openAuth, openTutorial } from './Auth.jsx';
+import { openAuth, openTutorial, showRecoveryCode, askGuestUpload } from './Auth.jsx';
 import { newEvent, openEvent } from './EventSheet.jsx';
+import { openRegion } from './Weather.jsx';
+import { W } from '../lib/weather.js';
 
 const errToast = (e) => toast(e.message || 'エラーが発生しました', { error: true });
 export function openSettings() { openSheet(SettingsSheet, {}); }
@@ -52,8 +54,31 @@ function SettingsSheet(props) {
         <div class="set-group">
           <button class="set-row" onClick={() => syncNow().then(() => toast(S.net.error ? S.net.error : '同期しました', { error: !!S.net.error }))}>
             <span class="ibox sm"><Icon name={S.net.online ? 'cloud' : 'cloudoff'} size={17} /></span>
-            <span class="grow"><div class="t">同期</div><div class="s">{S.net.authExpired ? 'ログインし直してください' : S.queue.length ? `未送信 ${S.queue.length}件（オンラインになると送信します）` : `最終同期：${ago(S.net.lastSync)}`}</div></span>
+            <span class="grow"><div class="t">同期：{syncState().label}</div><div class="s">{syncState().k === 'saved' ? `最終同期：${ago(S.net.lastSync)}` : syncState().desc}</div></span>
             <span class="v">今すぐ同期</span>
+          </button>
+          {guestEventCount() > 0 && (
+            <button class="set-row" onClick={async () => { const n = guestEventCount(); if (await askGuestUpload(n)) { const c = await uploadGuestData(); toast(`${c}件の予定をアカウントに保存しました`); } }}>
+              <span class="ibox sm" style={colorVars('rose')}><Icon name="upload" size={17} /></span>
+              <span class="grow"><div class="t">ログイン前の予定 {guestEventCount()}件</div><div class="s">この端末だけに保存されています。タップしてアカウントに保存</div></span><span class="badge-dot" aria-hidden="true" />
+            </button>
+          )}
+          <button class="set-row" onClick={() => openSheet(RecoverySheet, {})}>
+            <span class="ibox sm"><Icon name="lock" size={17} /></span>
+            <span class="grow"><div class="t">復元コード</div><div class="s">{me.recoveryAt ? `作成済み（${fmtDate(me.recoveryAt)}）・パスワードを忘れたときに使います` : '未作成：パスワードを忘れたときに必要です'}</div></span>
+            {!me.recoveryAt && <span class="badge-dot" aria-hidden="true" />}<Icon name="right" size={18} class="muted" />
+          </button>
+          <button class="set-row" onClick={() => openSheet(BackupSheet, {})}>
+            <span class="ibox sm"><Icon name="download" size={17} /></span>
+            <span class="grow"><div class="t">バックアップ</div><div class="s">予定・シフト・設定をファイルに保存／復元</div></span><Icon name="right" size={18} class="muted" />
+          </button>
+        </div>
+      )}
+      {!me && (
+        <div class="set-group">
+          <button class="set-row" onClick={() => openSheet(BackupSheet, {})}>
+            <span class="ibox sm"><Icon name="download" size={17} /></span>
+            <span class="grow"><div class="t">バックアップ</div><div class="s">この端末の予定・シフト・設定をファイルに保存／復元</div></span><Icon name="right" size={18} class="muted" />
           </button>
         </div>
       )}
@@ -70,6 +95,7 @@ function SettingsSheet(props) {
       <div class="set-group">
         <button class="set-row" onClick={() => openSheet(CategoriesSheet, {})}><span class="ibox sm"><Icon name="palette" size={17} /></span><span class="grow"><div class="t">カテゴリ</div><div class="s">{S.settings.categories.map((c) => c.name).join('・')}</div></span><Icon name="right" size={18} class="muted" /></button>
         <button class="set-row" onClick={() => openSheet(AnnivSheet, {})}><span class="ibox sm" style={colorVars('rose')}><Icon name="gift" size={17} /></span><span class="grow"><div class="t">誕生日・記念日</div><div class="s">{annivCount}件</div></span><Icon name="right" size={18} class="muted" /></button>
+        <button class="set-row" onClick={openRegion}><span class="ibox sm"><Icon name="wpartly" size={17} /></span><span class="grow"><div class="t">天気</div><div class="s">{p.weather === false ? 'オフ' : W.region ? `${W.region.name}（${W.region.mode === 'gps' ? '現在地' : '手動'}）` : '地域が未設定'}</div></span><Icon name="right" size={18} class="muted" /></button>
         <button class="set-row" onClick={() => openSheet(NotifySheet, {})}><span class="ibox sm"><Icon name="bell" size={17} /></span><span class="grow"><div class="t">通知</div><div class="s">{pushState().label}</div></span><Icon name="right" size={18} class="muted" /></button>
         <button class="set-row" onClick={() => openSheet(ExternalSheet, {})}><span class="ibox sm"><Icon name="link" size={17} /></span><span class="grow"><div class="t">ほかのカレンダーと連携</div><div class="s">Apple・Googleカレンダー・.icsファイル</div></span><Icon name="right" size={18} class="muted" /></button>
       </div>
@@ -104,12 +130,124 @@ function SettingsSheet(props) {
   );
 }
 
+const fmtDate = (ms) => { const d = new Date(ms); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+
+// ---------- 復元コード ----------
+function RecoverySheet(props) {
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const make = async (e) => {
+    e && e.preventDefault();
+    setErr('');
+    if (!pw) { setErr('パスワードを入力してください'); return; }
+    setBusy(true);
+    try {
+      const r = await post('/api/recovery', { password: pw });
+      S.me = { ...S.me, recoveryAt: r.at };
+      emit();
+      closeSheet();
+      setTimeout(() => showRecoveryCode(r.code, { fresh: !had }), 260);
+    } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
+  };
+  const had = !!S.me.recoveryAt;
+  return (
+    <Sheet {...props} title="復元コード" footer={<button class="btn primary" onClick={make} disabled={busy}>{busy ? '作成しています…' : had ? '新しいコードを作る' : 'コードを作る'}</button>}>
+      <p style="margin:0 2px 12px">パスワードを忘れたときに、メールアドレスと復元コードで新しいパスワードを設定できます。</p>
+      {had ? <div class="notice"><Icon name="info" size={18} /><div>{fmtDate(S.me.recoveryAt)}に作成したコードがあります。新しく作ると、前のコードは使えなくなります。</div></div>
+        : <div class="notice pink"><Icon name="info" size={18} /><div>まだ作成されていません。パスワードを忘れると、アカウントに入れなくなるおそれがあります。</div></div>}
+      <form onSubmit={make} style="margin-top:14px">
+        <label class="field"><span class="lb">確認のため、いまのパスワード</span>
+          <input class="input" type="password" autocomplete="current-password" value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>
+        <button type="submit" class="sr">送信</button>
+      </form>
+      {err && <div class="err">{err}</div>}
+    </Sheet>
+  );
+}
+
+// ---------- アカウントの削除 ----------
+function DeleteAccountSheet(props) {
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setErr('');
+    if (!pw) { setErr('パスワードを入力してください'); return; }
+    if (!(await confirmDialog({ title: '本当に削除しますか？', message: 'この操作は元に戻せません。', ok: '削除する', danger: true }))) return;
+    setBusy(true);
+    try { await post('/api/account/delete', { password: pw }); forgetAccount(); closeSheet(); closeSheet(); closeSheet(); toast('アカウントを削除しました'); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet {...props} title="アカウントを削除" footer={<button class="btn danger" onClick={go} disabled={busy}><Icon name="trash" size={18} />削除する</button>}>
+      <p style="margin:0 2px 12px">あなたの予定・シフト・設定・シフトの共有はすべて削除され、参加しているグループからも退出します。元に戻せません。</p>
+      <div class="notice"><Icon name="download" size={18} /><div>念のため、先に<button class="linkish" onClick={() => openSheet(BackupSheet, {})}>バックアップ</button>を保存しておくことをおすすめします。</div></div>
+      <label class="field" style="margin-top:14px"><span class="lb">確認のため、パスワード</span>
+        <input class="input" type="password" autocomplete="current-password" value={pw} onInput={(e) => setPw(e.currentTarget.value)} /></label>
+      {err && <div class="err">{err}</div>}
+    </Sheet>
+  );
+}
+
+// ---------- バックアップ（自分のデータだけ。共有された相手の予定は含めない） ----------
+function BackupSheet(props) {
+  const mine = Object.values(S.events).filter((e) => isMine(e) && e.src !== 'icsub' && e.src !== 'google');
+  const exportJson = () => {
+    const strip = ({ catInfo, canEdit, busy, _pending, _base, upd, by, ...rest }) => rest;
+    const data = {
+      app: 'minimum-calendar', version: 1, exportedAt: new Date().toISOString(),
+      account: S.me ? { name: S.me.name } : null,
+      settings: S.settings,
+      dayMarks: S.dayMarks || {},
+      events: mine.map(strip),
+    };
+    const d = todayLocal().replace(/-/g, '');
+    download(`minimum-calendar-backup-${d}.json`, JSON.stringify(data, null, 1), 'application/json');
+    toast(`${mine.length}件の予定をファイルに保存しました`);
+  };
+  const restore = async (file) => {
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.app !== 'minimum-calendar' || !Array.isArray(data.events)) throw new Error('bad');
+      const add = data.events.filter((e) => e && typeof e.id === 'string' && typeof e.date === 'string' && !S.events[e.id]).slice(0, 5000);
+      const st = data.settings || {};
+      const tplIds = new Set((S.settings.templates || []).map((t) => t.id));
+      const catIds = new Set((S.settings.categories || []).map((c) => c.id));
+      const newTpl = (st.templates || []).filter((t) => t && t.id && !tplIds.has(t.id));
+      const newCat = (st.categories || []).filter((c) => c && c.id && !catIds.has(c.id));
+      if (!add.length && !newTpl.length && !newCat.length) { toast('復元する新しいデータはありませんでした（すでにすべて入っています）'); return; }
+      const ok = await confirmDialog({
+        title: 'バックアップから復元しますか？',
+        message: `いまのカレンダーにない予定${add.length}件${newTpl.length ? `・シフトのテンプレート${newTpl.length}件` : ''}${newCat.length ? `・カテゴリ${newCat.length}件` : ''}を追加します。いまある予定は変更・削除しません。`,
+        ok: '復元する',
+      });
+      if (!ok) return;
+      if (newTpl.length || newCat.length) updateSettings({ templates: [...(S.settings.templates || []), ...newTpl], categories: [...(S.settings.categories || []), ...newCat] });
+      const me = myId();
+      const evs = add.map(({ owner, catInfo, canEdit, busy, _pending, _base, upd, by, ...e }) => ({ ...e, owner: me }));
+      for (let i = 0; i < evs.length; i += 300) saveEvents(evs.slice(i, i + 300), { label: `${evs.length}件の予定を復元しました`, undo: i === 0 && evs.length <= 300 });
+    } catch { toast('バックアップのファイルを読み込めませんでした', { error: true }); }
+  };
+  return (
+    <Sheet {...props} title="バックアップ">
+      <p style="margin:0 2px 12px">あなたの予定・シフト・記念日・カテゴリ・シフトのテンプレートを、1つのファイル（.json）に保存します。共有された相手の予定は含みません。</p>
+      <div class="set-group">
+        <button class="set-row" onClick={exportJson}><span class="ibox sm"><Icon name="download" size={17} /></span><span class="grow"><div class="t">ファイルに保存</div><div class="s">自分の予定 {mine.length}件</div></span></button>
+        <label class="set-row" style="position:relative;cursor:pointer"><span class="ibox sm"><Icon name="upload" size={17} /></span><span class="grow"><div class="t">ファイルから復元</div><div class="s">いまない予定だけを追加します（上書き・削除はしません）</div></span>
+          <input type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0" onChange={(e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; f && restore(f); }} /></label>
+      </div>
+      <p class="hint">保存したファイルには予定の内容が含まれます。ほかの人に渡さないでください。ほかのカレンダーアプリに移す場合は「ほかのカレンダーと連携 → .icsファイルに書き出す」を使ってください。</p>
+    </Sheet>
+  );
+}
+
 // ---------- プロフィール ----------
 function ProfileSheet(props) {
   const [name, setName] = useState(S.me.name);
   const [color, setColor] = useState(S.me.color);
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
+  const [others, setOthers] = useState(true);
   const save = async () => {
     try {
       const r = await patch('/api/me', { name: name.trim(), color });
@@ -122,15 +260,9 @@ function ProfileSheet(props) {
   };
   const changePw = async () => {
     if (next.length < 8) { toast('新しいパスワードは8文字以上にしてください', { error: true }); return; }
-    try { await post('/api/password', { current: cur, next }); setCur(''); setNext(''); toast('パスワードを変更しました'); } catch (e) { errToast(e); }
+    try { await post('/api/password', { current: cur, next, logoutOthers: others }); setCur(''); setNext(''); toast(others ? 'パスワードを変更し、ほかの端末をログアウトしました' : 'パスワードを変更しました'); } catch (e) { errToast(e); }
   };
-  const removeAccount = async () => {
-    const ok = await confirmDialog({ title: 'アカウントを削除しますか？', message: 'あなたの予定・シフト・設定はすべて削除され、参加しているグループからも退出します。元に戻せません。', ok: '削除に進む', danger: true });
-    if (!ok) return;
-    const pw = prompt('確認のため、パスワードを入力してください');
-    if (!pw) return;
-    try { await post('/api/account/delete', { password: pw }); forgetAccount(); closeSheet(); closeSheet(); toast('アカウントを削除しました'); } catch (e) { errToast(e); }
-  };
+  const removeAccount = () => openSheet(DeleteAccountSheet, {});
   return (
     <Sheet {...props} title="プロフィール" footer={<button class="btn primary" onClick={save}>保存する</button>}>
       <label class="field"><span class="lb">表示名</span><input class="input" value={name} maxLength={20} onInput={(e) => setName(e.currentTarget.value)} /></label>
@@ -140,6 +272,11 @@ function ProfileSheet(props) {
       <div class="set-h" style="margin-top:22px">パスワードを変更</div>
       <input class="input" type="password" autocomplete="current-password" placeholder="現在のパスワード" value={cur} onInput={(e) => setCur(e.currentTarget.value)} style="margin-bottom:8px" />
       <div class="row"><input class="input grow" type="password" autocomplete="new-password" placeholder="新しいパスワード（8文字以上）" value={next} onInput={(e) => setNext(e.currentTarget.value)} /><button class="btn" onClick={changePw} disabled={!cur || !next}>変更</button></div>
+      <label class="rowi" style="border:0;min-height:44px;padding:6px 2px 0"><span class="grow"><div class="small">ほかの端末からログアウトする</div></span><Switch checked={others} onChange={setOthers} label="ほかの端末からログアウトする" /></label>
+      <button class="set-row" style="margin-top:14px;border:1px solid var(--line);border-radius:14px" onClick={() => openSheet(RecoverySheet, {})}>
+        <span class="ibox sm"><Icon name="lock" size={17} /></span>
+        <span class="grow"><div class="t">復元コード</div><div class="s">{S.me.recoveryAt ? `作成済み（${fmtDate(S.me.recoveryAt)}）` : '未作成'}</div></span><Icon name="right" size={18} class="muted" />
+      </button>
       <button class="btn danger block" style="margin-top:26px" onClick={removeAccount}><Icon name="trash" size={18} />アカウントを削除</button>
     </Sheet>
   );

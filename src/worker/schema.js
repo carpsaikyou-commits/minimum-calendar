@@ -120,15 +120,51 @@ export const SCHEMA = [
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS ics_user ON ics_subs(user_id)`,
+  // v2：天気予報のキャッシュ
+  // シフトの共有ルール（シフトを複製せず、本人のシフトを権限に基づいて参照する）
+  `CREATE TABLE IF NOT EXISTS shift_shares (
+    owner_id TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    level TEXT NOT NULL DEFAULT 'full',
+    from_date TEXT,
+    to_date TEXT,
+    auto INTEGER NOT NULL DEFAULT 1,
+    place INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (owner_id, target_type, target_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS shift_shares_target ON shift_shares(target_type, target_id)`,
+  `CREATE TABLE IF NOT EXISTS wx_cache (
+    key TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL
+  )`,
 ];
+
+// 既存の表に列を足す変更（すでにある場合は無視する）
+export const ALTERS = [
+  // パスワード再設定（復元コード）と、再設定時にほかの端末をログアウトさせるための世代番号。列の追加だけで既存データは変わらない
+  'ALTER TABLE users ADD COLUMN sess_gen INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE users ADD COLUMN recovery_hash TEXT',
+  'ALTER TABLE users ADD COLUMN recovery_at INTEGER',
+];
+
+export const SCHEMA_VERSION = 4;
 
 let ensured = false;
 export async function ensureSchema(env) {
   if (ensured) return;
-  const flag = await env.MC.get('schema:v1');
+  const key = 'schema:v' + SCHEMA_VERSION;
+  const flag = await env.MC.get(key);
   if (!flag) {
+    // すべて「なければ作る」なので、何度実行しても既存のデータは変わらない
     await env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s)));
-    await env.MC.put('schema:v1', String(Date.now()));
+    for (const a of ALTERS) {
+      try { await env.DB.prepare(a).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) console.log('alter', e && e.message); }
+    }
+    await env.MC.put(key, String(Date.now()));
   }
   ensured = true;
 }

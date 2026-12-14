@@ -1,7 +1,7 @@
 // アプリ全体の枠：上のバー・下のタブ・PCのサイドバー・シート
 import { useEffect } from 'preact/hooks';
 import { Icon } from './icons.jsx';
-import { S, useStore, setUi, syncNow } from './lib/store.js';
+import { S, useStore, setUi, syncNow, syncState, toast } from './lib/store.js';
 import { SheetHost, MenuHost, ToastHost, Sheet, openSheet, closeSheet, closeAllSheets, Avatar, useMedia } from './ui.jsx';
 import { colorVars, kindOf } from './lib/defaults.js';
 import { todayLocal, isDate } from '../shared/dates.js';
@@ -10,8 +10,9 @@ import { AgendaScreen } from './screens/Agenda.jsx';
 import { ShiftScreen } from './screens/Shift.jsx';
 import { ShareScreen, InviteLanding, CreateGroupSheet } from './screens/Share.jsx';
 import { openSettings } from './screens/Settings.jsx';
-import { openTutorial, openAuth } from './screens/Auth.jsx';
+import { openTutorial, openAuth, openForgot } from './screens/Auth.jsx';
 import { newEvent, openEvent } from './screens/EventSheet.jsx';
+import { startWeather, refreshHome } from './lib/weather.js';
 
 const TABS = [
   { id: 'agenda', label: '予定', icon: 'list' },
@@ -34,7 +35,7 @@ export function scopeInfo(scope = S.ui.scope) {
   return { name: 'すべての予定', icon: 'calendar', color: 'pink' };
 }
 function ScopeList({ onPick }) {
-  const pick = (v) => { setUi({ scope: v, hideMembers: [] }); onPick && onPick(); };
+  const pick = (v) => { setUi({ scope: v }); onPick && onPick(); };
   const Row = ({ v, info, sub }) => (
     <button class={S.ui.scope === v ? 'on' : ''} onClick={() => pick(v)}>
       <span class="scope-dot" style={colorVars(info.color)}><Icon name={info.icon} size={14} /></span>
@@ -64,6 +65,24 @@ function ScopeSheet(props) {
   );
 }
 
+// 同期の状態（保存済み／同期中／同期エラー／オフライン）。「保存済み」は保存直後だけ表示する
+function SyncPill() {
+  const st = syncState();
+  if (st.k === 'local') return null;
+  if (st.k === 'saved' && Date.now() - S.net.savedAt > 2500) return null;
+  const tap = () => {
+    if (st.k === 'auth') return openAuth({ reason: 'ログインの有効期限が切れました。もう一度ログインしてください。' });
+    if (st.k === 'error' || st.k === 'offline') { toast(st.desc, { error: st.k === 'error' }); syncNow(); return; }
+    toast(st.desc);
+  };
+  return (
+    <button class={'sync-pill s-' + st.k} onClick={tap} aria-label={`同期の状態：${st.label}`}>
+      <Icon name={st.icon} size={15} class={st.k === 'syncing' ? 'spin' : ''} /><span>{st.label}</span>
+      {(st.k === 'offline' || st.k === 'error') && S.queue.length > 0 && <b class="num">{S.queue.length}</b>}
+    </button>
+  );
+}
+
 function TopBar({ tab, wide }) {
   const info = scopeInfo();
   const pendingInv = S.invites.length;
@@ -82,11 +101,7 @@ function TopBar({ tab, wide }) {
           <div class="brand"><img src="/icons/icon-192.png" alt="" width="30" height="30" />ミニマムカレンダー</div>
         )}
         <div class="grow" />
-        {(offline || S.queue.length > 0 || S.net.authExpired) && (
-          <button class="icon-btn" onClick={() => (S.net.authExpired ? openAuth({ reason: 'ログインの有効期限が切れました。もう一度ログインしてください。' }) : syncNow())} aria-label="同期の状態" title={offline ? 'オフライン' : '未送信の変更があります'}>
-            <Icon name={offline ? 'cloudoff' : 'sync'} size={20} />
-          </button>
-        )}
+        <SyncPill />
         {wide && <button class="icon-btn" onClick={() => newEvent({ date: S.ui.selected })} aria-label="予定を追加"><Icon name="plus" /></button>}
         <button class="icon-btn" onClick={openSettings} aria-label="設定・アカウント">
           {S.me ? <Avatar p={S.me} size="sm" /> : <Icon name="user" size={22} />}
@@ -145,6 +160,12 @@ function handleUrl(href) {
     openSheet(InviteLanding, { token: inv[1] });
     return true;
   }
+  const reset = u.searchParams.get('reset');
+  if (reset && /^[0-9a-f]{64}$/.test(reset)) {
+    history.replaceState(null, '', '/');
+    openForgot({ token: reset });
+    return true;
+  }
   const d = u.searchParams.get('d');
   const e = u.searchParams.get('e');
   const g = u.searchParams.get('google');
@@ -181,6 +202,15 @@ export function App() {
     }, 700);
     return () => { clearTimeout(t); if ('serviceWorker' in navigator) navigator.serviceWorker.removeEventListener('message', onMsg); };
   }, []);
+
+  // 天気：起動時・画面に戻ったとき・30分ごとに更新（予報は30分キャッシュ）
+  useEffect(() => {
+    startWeather();
+    const onVis = () => { if (document.visibilityState === 'visible') refreshHome(); };
+    document.addEventListener('visibilitychange', onVis);
+    const iv = setInterval(() => refreshHome(), 30 * 60 * 1000);
+    return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(iv); };
+  }, [S.settings.prefs.weather]);
 
   // 日付が変わったら「今日」を更新
   useEffect(() => {

@@ -2,13 +2,15 @@
 import { useMemo, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, setUi, updateSettings, saveEvents, newId, groupById, toast } from '../lib/store.js';
-import { Sheet, openSheet, closeSheet, Seg, Switch, confirmDialog } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Switch, confirmDialog, HScroll } from '../ui.jsx';
 import { colorVars, COLOR_KEYS, pal, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY } from '../lib/defaults.js';
 import { monthWeeks, myShiftsMap, myShiftOn, shiftMinutes, dayTone, hm, shortDay, isMine } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, WD } from '../../shared/dates.js';
 import { applyTemplate, removeShifts, shiftEvent } from './shiftOps.js';
 import { openReader } from './ShiftReader.jsx';
 import { openRoster } from './Share.jsx';
+import { openShiftShare } from './ShiftShare.jsx';
+import { myRules, targetInfo } from '../lib/shiftShare.js';
 
 export function ShiftScreen() {
   const [cur, setCur] = useState(() => S.ui.cursor.slice(0, 7) + '-01');
@@ -62,7 +64,11 @@ export function ShiftScreen() {
 
   return (
     <div style="max-width:760px;margin:0 auto">
-      <h1 class="page-title">シフト</h1>
+      <div class="page-head">
+        <h1 class="page-title">シフト</h1>
+        <button class="btn sm line share-btn" onClick={() => openShiftShare({ month: cur })} aria-label="シフトの共有設定"><Icon name="users" size={17} />共有{myRules().length > 0 && <span class="cnt num">{myRules().length}</span>}</button>
+      </div>
+      <SharingNow onOpen={() => openShiftShare({ month: cur })} />
       <button class="card pinky ai-card" onClick={openReader}>
         <span class="ibox"><Icon name="sparkle" size={24} /></span>
         <span class="grow" style="flex:1;min-width:0"><div class="t">シフト表を読み取る</div><div class="s">写真・スクショ・PDFからまとめて登録</div></span>
@@ -105,7 +111,7 @@ export function ShiftScreen() {
             ? <button class="btn xs line" onClick={() => setPicked([])}>選択を解除</button>
             : <button class="btn xs line" onClick={() => openSheet(TemplateEditor, {})}><Icon name="plus" size={13} />追加</button>}
         </div>
-        <div class="chips">
+        <HScroll class="chips">
           {tpls.map((t) => (
             <button class={'tchip' + (t.isOff ? ' off' : '')} style={colorVars(t.color)} onClick={() => useTpl(t)}>
               <span class="s">{t.short || t.name.slice(0, 1)}</span>
@@ -113,7 +119,7 @@ export function ShiftScreen() {
             </button>
           ))}
           <button class="tchip" onClick={erase}><span class="s" style="background:var(--panel);color:var(--ink2)"><Icon name="eraser" size={15} /></span>消す</button>
-        </div>
+        </HScroll>
       </div>
 
       <div class="sec"><h2>テンプレート</h2><button class="btn xs line" onClick={() => openSheet(TemplateEditor, {})}><Icon name="plus" size={13} />追加</button></div>
@@ -152,6 +158,20 @@ export function ShiftScreen() {
       )}
       <p class="hint" style="margin:14px 6px 0">カレンダー画面でも、日付を選んでテンプレートをタップするとすぐに登録できます。</p>
     </div>
+  );
+}
+
+// 誰にシフトを共有しているか（すぐ確認できる1行）
+function SharingNow({ onOpen }) {
+  const rules = myRules();
+  if (!S.me) return null;
+  if (!rules.length) return <button class="sharing-now off" onClick={onOpen}><Icon name="lock" size={14} />シフトは自分だけが見られます<span class="go">共有する<Icon name="right" size={14} /></span></button>;
+  const names = rules.map(targetInfo).filter(Boolean).map((x) => x.name);
+  const auto = rules.some((r) => r.auto);
+  return (
+    <button class="sharing-now" onClick={onOpen}>
+      <Icon name="users" size={14} /><span class="t">{names.join('・')}に共有中{auto ? '（今後も自動）' : ''}</span><Icon name="right" size={14} />
+    </button>
   );
 }
 
@@ -231,7 +251,12 @@ export function TemplateEditor(props) {
       <div class="field"><span class="lb"><Icon name="bell" size={15} />通知</span>
         <div class="chips">{nopts.map((o) => <button class={'chip' + (t.notify.includes(o.v) ? ' on' : '')} onClick={() => set({ notify: t.notify.includes(o.v) ? t.notify.filter((x) => x !== o.v) : [...t.notify, o.v] })}>{o.l}</button>)}</div>
       </div>
-      <div class="field"><span class="lb"><Icon name="users" size={15} />共有先</span>
+      {!(orig && orig.share && orig.share.vis === 'groups' && (orig.share.groups || []).length) ? (
+        <div class="field"><span class="lb"><Icon name="users" size={15} />共有</span>
+          <button class="link-btn" onClick={() => { closeSheet(); setTimeout(() => openShiftShare({}), 240); }}>シフトの共有は、シフト画面の「共有」からまとめて設定できます<Icon name="right" size={14} /></button>
+        </div>
+      ) : (
+      <div class="field"><span class="lb"><Icon name="users" size={15} />このテンプレートだけの共有先（以前の設定）</span>
         <Seg block value={t.share.vis === 'groups' ? 'groups' : 'private'} onChange={(v) => setShare({ vis: v })} options={[{ v: 'private', l: '自分だけ' }, { v: 'groups', l: 'グループに共有' }]} />
         {t.share.vis === 'groups' && (S.groups.length ? (
           <>
@@ -252,6 +277,7 @@ export function TemplateEditor(props) {
           </>
         ) : <p class="hint">グループを作ると、シフトを自動で共有できます。</p>)}
       </div>
+      )}
     </Sheet>
   );
 }

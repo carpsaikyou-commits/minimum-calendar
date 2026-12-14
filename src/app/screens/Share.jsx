@@ -10,6 +10,8 @@ import { dayLabel, shortDay, dayTone, hm, fmtMin, isMine, monthWeeks } from '../
 import { addDays, todayLocal, parts, ymd, addMonths, daysInMonth, WD, dow, pad, diffDays } from '../../shared/dates.js';
 import { newEvent } from './EventSheet.jsx';
 import { openAuth } from './Auth.jsx';
+import { openShiftShare } from './ShiftShare.jsx';
+import { ruleShares } from '../lib/shiftShare.js';
 
 const errToast = (e) => toast(e.message || 'エラーが発生しました', { error: true });
 
@@ -342,7 +344,7 @@ function RosterSheet(props) {
     if (!e.date.startsWith(cur.slice(0, 7))) continue;
     const isShift = e.kind === 'shift' || (e.busy && e.meta && 'isOff' in e.meta);
     if (!isShift) continue;
-    const shared = (e.groups || []).includes(g.id);
+    const shared = (e.groups || []).includes(g.id) || (isMine(e) && e.kind === 'shift' && ruleShares(e, { type: 'group', id: g.id }));
     if (isMine(e) && !shared) mineHidden++;
     if (!shared && !isMine(e)) continue;
     cell.set(`${e.owner}|${e.date}`, { e, shared });
@@ -375,7 +377,11 @@ function RosterSheet(props) {
         </table>
       </div>
       <p class="hint" style="margin-top:10px">メンバーがこのグループに共有したシフトだけが表示されます。●は「予定ありのみ」で共有されたシフトです。</p>
-      {mineHidden > 0 && <div class="notice pink" style="margin-top:10px"><Icon name="info" size={18} /><div>あなたのシフトのうち{mineHidden}件は、このグループに共有されていません（薄い表示）。シフトのテンプレートの「共有先」に「{g.name}」を設定すると、自動で共有されます。</div></div>}
+      {mineHidden > 0 && (
+        <div class="notice pink" style="margin-top:10px"><Icon name="info" size={18} /><div class="grow">あなたのシフトのうち{mineHidden}件は、このグループに共有されていません（薄い表示）。
+          <div style="margin-top:8px"><button class="btn sm" onClick={() => { closeSheet(); setTimeout(() => openShiftShare({ target: { type: 'group', id: g.id }, month: cur }), 240); }}><Icon name="share" size={15} />「{g.name}」にシフトを共有</button></div>
+        </div></div>
+      )}
     </Sheet>
   );
 }

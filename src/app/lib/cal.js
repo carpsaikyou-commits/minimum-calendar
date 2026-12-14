@@ -184,10 +184,15 @@ export const dayTone = (d) => (holidayName(d) || dow(d) === 0 ? 'sun' : dow(d) =
 export function evColor(ev, cats) {
   if (ev.busy) return pal('gray');
   if (ev.kind === 'shift' && ev.meta && ev.meta.color) return pal(ev.meta.color);
+  // 共有されたシフト（勤務時間・休日のみ など）は、その人の色で表示
+  if (ev.kind === 'shift' && !isMine(ev)) { const p = people().get(ev.owner); return pal(p ? p.color : 'gray'); }
   if (ev.catInfo) return pal(ev.catInfo.color);
   const c = (cats || S.settings.categories).find((x) => x.id === ev.cat);
   return pal(c ? c.color : ev.kind === 'anniv' ? 'rose' : 'gray');
 }
+
+let pcache = { rev: -1, map: null };
+const people = () => (pcache.rev === S.rev ? pcache.map : (pcache = { rev: S.rev, map: peopleMap() }).map);
 
 // シフトの勤務時間（分）
 export function shiftMinutes(ev) {

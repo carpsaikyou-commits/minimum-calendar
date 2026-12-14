@@ -25,10 +25,12 @@ export const S = {
   groups: [],
   invites: [],
   dayMarks: {},
+  shiftShares: { mine: [], incoming: [] }, // シフトの共有ルール（自分→相手、相手→自分）
   since: 0,
   epoch: 0,
   queue: [],
-  net: { online: typeof navigator === 'undefined' ? true : navigator.onLine, syncing: false, error: null, lastSync: 0, authExpired: false },
+  net: { online: typeof navigator === 'undefined' ? true : navigator.onLine, syncing: false, error: null, lastSync: 0, savedAt: 0, authExpired: false },
+  conflict: null, // 別の端末・メンバーと変更がぶつかった操作（上書きする場合に使う）
   config: { ai: null, google: false },
   ui: {
     tab: savedUi.tab || null,
@@ -36,7 +38,7 @@ export const S = {
     selected: todayLocal(),
     cursor: todayLocal(),
     scope: savedUi.scope || 'all', // all | mine | <groupId>
-    hideMembers: [],
+    hideMembers: Array.isArray(savedUi.hideMembers) ? savedUi.hideMembers.slice(0, 50) : [],
   },
   toast: null,
   undo: null,
@@ -66,17 +68,17 @@ export function useStore() {
 }
 export function setUi(patch) {
   Object.assign(S.ui, patch);
-  writeLS(LS.ui, { tab: S.ui.tab, view: S.ui.view, scope: S.ui.scope });
+  writeLS(LS.ui, { tab: S.ui.tab, view: S.ui.view, scope: S.ui.scope, hideMembers: S.ui.hideMembers });
   emit();
 }
 
 // ---------- 端末内保存 ----------
 let saveTimer = null;
-function persist() {
+export function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const ok = S.me
-      ? writeLS(LS.acct, { me: S.me, settings: S.settings, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, since: S.since, epoch: S.epoch, config: S.config })
+      ? writeLS(LS.acct, { me: S.me, settings: S.settings, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, since: S.since, epoch: S.epoch, config: S.config })
       : writeLS(LS.guest, { settings: S.settings, events: S.events, dayMarks: S.dayMarks });
     if (!ok) toast('端末の保存容量が足りません', { error: true });
   }, 250);
@@ -87,9 +89,9 @@ const persistQueue = () => writeLS(LS.queue, { user: S.me && S.me.id, ops: S.que
 let toastTimer = null;
 export function toast(text, opt = {}) {
   clearTimeout(toastTimer);
-  S.toast = { text, id: Date.now(), undo: !!opt.undo, error: !!opt.error, chara: opt.chara || null };
+  S.toast = { text, id: Date.now(), undo: !!opt.undo, error: !!opt.error, chara: opt.chara || null, action: opt.action || null };
   emit();
-  toastTimer = setTimeout(() => { S.toast = null; if (opt.undo) S.undo = null; emit(); }, opt.undo ? 6500 : opt.chara ? 3800 : 2600);
+  toastTimer = setTimeout(() => { S.toast = null; if (opt.undo) S.undo = null; emit(); }, opt.action ? 9000 : opt.undo ? 6500 : opt.chara ? 3800 : 2600);
 }
 export function hideToast() { clearTimeout(toastTimer); S.toast = null; emit(); }
 
@@ -103,20 +105,23 @@ export const myId = () => (S.me ? S.me.id : 'local');
 
 // ---------- 予定の変更 ----------
 function strip(ev) {
-  const { catInfo, canEdit, busy, _pending, upd, by, ...rest } = ev;
+  const { catInfo, canEdit, busy, _pending, _base, upd, by, ...rest } = ev;
   return rest;
 }
+const opId = (o) => (o.op === 'delete' ? o.id : o.event.id);
 function applyLocal(op) {
+  const prev = S.events[opId(op)];
+  // base：編集を始めた時点でこの端末が知っているサーバーの更新時刻（ほかの端末との競合の検出に使う）
+  if (!('base' in op)) op.base = prev ? (prev._pending ? prev._base ?? null : prev.upd ?? null) : null;
   if (op.op === 'delete') { delete S.events[op.id]; return; }
-  const prev = S.events[op.event.id];
-  S.events[op.event.id] = { ...(prev || {}), ...op.event, owner: (prev && prev.owner) || myId(), upd: Date.now(), _pending: !!S.me };
+  S.events[op.event.id] = { ...(prev || {}), ...op.event, owner: (prev && prev.owner) || myId(), upd: Date.now(), _pending: !!S.me, _base: op.base };
 }
 function enqueue(ops) {
   if (!S.me) return;
   for (const o of ops) {
     const id = o.op === 'delete' ? o.id : o.event.id;
     // 同じ予定への未送信の変更はまとめる
-    const i = S.queue.findIndex((q) => (q.op === 'delete' ? q.id : q.event.id) === id && q.op === o.op && !q.sent);
+    const i = S.queue.findIndex((q) => opId(q) === id && q.op === o.op && !q.sent);
     if (i >= 0) S.queue[i] = o; else S.queue.push(o);
   }
   persistQueue();
@@ -224,12 +229,30 @@ export async function flush() {
     const r = await post('/api/events/batch', { ops: batch.map(({ sent, ...o }) => o) }, { timeout: 45000 });
     S.queue = S.queue.filter((o) => !batch.includes(o));
     const errors = [];
+    const conflicts = [];
     for (const res of r.results || []) {
       if (res.status === 'error') { errors.push(res.error); needFull = true; }
+      if (res.status === 'conflict') {
+        const op = batch.find((o) => opId(o) === res.id);
+        if (op) { const { sent, ...rest } = op; conflicts.push({ ...rest, force: true }); }
+        needFull = true;
+      }
       if (res.mappedId && res.mappedId !== res.id) { delete S.events[res.id]; needFull = true; }
+      if (res.status === 'ok' && r.now) {
+        // 送った変更が反映された：同じ予定の続きの変更は、この時刻を基準にする
+        for (const q of S.queue) if (opId(q) === res.id) q.base = r.now;
+        const ev = S.events[res.id];
+        if (ev && ev._pending) ev._base = r.now;
+      }
     }
     if (errors.length) toast(errors[0], { error: true });
+    if (conflicts.length) {
+      S.conflict = conflicts;
+      toast(`${conflicts.length > 1 ? `${conflicts.length}件の予定` : 'この予定'}は、別の端末かメンバーが先に変更していました。最新の内容を表示しています`, { error: true, action: { label: '自分の変更で上書き', run: overrideConflict } });
+    }
     S.net.error = null;
+    S.net.savedAt = Date.now();
+    setTimeout(emit, 2600);
   } catch (e) {
     batch.forEach((o) => { delete o.sent; });
     if (e.status === 401) { S.net.authExpired = true; }
@@ -269,6 +292,7 @@ export function pull(full = false) {
       S.groups = d.groups || [];
       S.invites = d.invites || [];
       S.dayMarks = d.dayMarks || {};
+      if (d.shiftShares) S.shiftShares = d.shiftShares;
       if (d.full) {
         const map = {};
         for (const e of d.events) map[e.id] = e;
@@ -297,6 +321,28 @@ export function pull(full = false) {
   return pulling;
 }
 export const syncNow = async () => { await flush(); if (!S.queue.length) await pull(); };
+
+// 競合した変更を、自分の内容で上書きする
+export function overrideConflict() {
+  const ops = S.conflict;
+  S.conflict = null;
+  if (!ops || !ops.length) return;
+  ops.forEach(applyLocal);
+  enqueue(ops);
+  persist();
+  toast('自分の変更で上書きしました');
+  emit();
+}
+
+// 同期の状態：保存済み／同期中／同期エラー／オフライン
+export function syncState() {
+  if (!S.me) return { k: 'local', label: 'この端末に保存', icon: 'check' };
+  if (S.net.authExpired) return { k: 'auth', label: '要ログイン', icon: 'user', desc: 'ログインの有効期限が切れました。もう一度ログインすると、未送信の変更を送信します。' };
+  if (!S.net.online) return { k: 'offline', label: 'オフライン', icon: 'cloudoff', desc: S.queue.length ? `未送信の変更が${S.queue.length}件あります。この端末に保存されていて、つながると自動で送信します。` : 'オフラインです。つながると自動で同期します。' };
+  if (S.net.error) return { k: 'error', label: '同期エラー', icon: 'alert', desc: `${S.net.error}。変更はこの端末に保存されています。少し待つと自動で再送信します。` };
+  if (S.net.syncing || S.queue.length) return { k: 'syncing', label: '同期中', icon: 'sync', desc: S.queue.length ? `未送信の変更 ${S.queue.length}件を送信しています。` : '最新の内容を受け取っています。' };
+  return { k: 'saved', label: '保存済み', icon: 'check', desc: 'すべての変更がサーバーに保存されています。' };
+}
 
 // ---------- 旧バージョン（mc_data_v1）の取り込み ----------
 const LEGACY_CAT = { 'g-family': 'family', 'g-friends': 'friends', 'g-girlfriend': 'date' };
@@ -350,6 +396,7 @@ function loadAccountCache(acct) {
   S.groups = acct.groups || [];
   S.invites = acct.invites || [];
   S.dayMarks = acct.dayMarks || {};
+  S.shiftShares = acct.shiftShares || { mine: [], incoming: [] };
   S.since = acct.since || 0;
   S.epoch = acct.epoch || 0;
   if (acct.config) S.config = acct.config;
@@ -395,6 +442,7 @@ async function enterAccount(me, { keepGuest } = {}) {
   if (!sameUser) {
     S.events = {};
     S.groups = [];
+    S.shiftShares = { mine: [], incoming: [] };
     S.since = 0;
     S.epoch = 0;
     S.queue = [];
@@ -412,9 +460,15 @@ export async function login(email, password) {
   return me;
 }
 export async function register(email, password, name) {
-  const { me } = await post('/api/register', { email, password, name });
+  const { me, recoveryCode } = await post('/api/register', { email, password, name });
   await enterAccount(me);
-  return me;
+  return { me, recoveryCode };
+}
+// パスワードの再設定（復元コード、またはメールのリンク）。成功するとこの端末でログインし、ほかの端末はログアウトされる
+export async function resetPassword(body) {
+  const { me, recoveryCode } = await post('/api/password/reset', body);
+  await enterAccount(me);
+  return recoveryCode;
 }
 
 // ログイン前にこの端末で使っていたデータをアカウントへ
@@ -441,6 +495,7 @@ export async function logout() {
   try { await post('/api/logout'); } catch {}
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
+  S.shiftShares = { mine: [], incoming: [] };
   loadGuest();
   S.since = 0;
   S.epoch = 0;
@@ -453,6 +508,7 @@ export async function logout() {
 export function forgetAccount() {
   localStorage.removeItem(LS.acct);
   localStorage.removeItem(LS.queue);
+  S.shiftShares = { mine: [], incoming: [] };
   loadGuest();
   emit();
 }

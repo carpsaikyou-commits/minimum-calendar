@@ -153,10 +153,36 @@ export function ToastHost() {
   const t = S.toast;
   if (!t) return null;
   return (
-    <div class={'toast' + (t.error ? ' err' : '')} role="status" aria-live="polite" key={t.id}>
+    <div class={'toast' + (t.error ? ' err' : '') + (sheets.some((x) => !x.leaving) ? ' on-sheet' : ' on-page') + (t.action ? ' has-act' : '')} role="status" aria-live="polite" key={t.id}>
       {t.chara && <img src={t.chara} alt="" />}
       <span class="t">{t.text}</span>
-      {t.undo && S.undo ? <button onClick={runUndo}><Icon name="undo" size={16} />元に戻す</button> : <button onClick={hideToast} aria-label="閉じる"><Icon name="x" size={16} /></button>}
+      {t.action ? <button onClick={() => { hideToast(); t.action.run(); }}>{t.action.label}</button> : t.undo && S.undo ? <button onClick={runUndo}><Icon name="undo" size={16} />元に戻す</button> : <button onClick={hideToast} aria-label="閉じる"><Icon name="x" size={16} /></button>}
+    </div>
+  );
+}
+
+// ---------- 横スクロール（続きがあることを、端のぼかしと矢印で示す） ----------
+export function HScroll({ class: cls = '', outer = '', children, ...rest }) {
+  const ref = useRef();
+  const [st, setSt] = useState({ l: false, r: false });
+  const upd = () => {
+    const el = ref.current;
+    if (!el) return;
+    const l = el.scrollLeft > 4;
+    const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setSt((p) => (p.l === l && p.r === r ? p : { l, r }));
+  };
+  useEffect(upd);
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !ref.current) return undefined;
+    const ro = new ResizeObserver(upd);
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div class={'hs ' + outer + (st.l ? ' more-l' : '') + (st.r ? ' more-r' : '')}>
+      <div ref={ref} class={cls + ' hs-in'} onScroll={upd} {...rest}>{children}</div>
+      {st.r && <button type="button" class="hs-arrow" aria-label="続きを表示" onClick={() => ref.current.scrollBy({ left: ref.current.clientWidth * 0.7, behavior: 'smooth' })}><Icon name="right" size={16} /></button>}
     </div>
   );
 }

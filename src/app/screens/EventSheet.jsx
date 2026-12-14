@@ -2,11 +2,12 @@
 import { useMemo, useRef, useState, useEffect } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, saveEvent, saveEvents, deleteEvents, newId, myId, peopleMap, toast, updateSettings, categoryOf, groupById } from '../lib/store.js';
-import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Seg, CHARA_OK } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Seg, CHARA_OK, HScroll } from '../ui.jsx';
 import { colorVars, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, notifyLabel, REPEATS, repeatId, ANNIV_TYPES, annivType, pal } from '../lib/defaults.js';
 import { isMine, timeRange, dayLabel, hm, ownerOf, nextAnniv } from '../lib/cal.js';
 import { addDays, todayLocal, toMin, fromMin, diffDays, parts, isDate } from '../../shared/dates.js';
 import { rruleLabel } from '../../shared/recur.js';
+import { EventWeather, MapLink } from './Weather.jsx';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -36,15 +37,21 @@ export function newEvent(pre = {}) {
   openSheet(EventEditor, { initial: ev, isNew: true });
 }
 
+// 予定をタップしたら、まず詳細（天気・地図・メモ）を表示する。編集は詳細の「編集」から。
 export function openEvent(ev, occDate) {
-  if (isMine(ev) && ev.src !== 'icsub' && ev.src !== 'google') openSheet(EventEditor, { initial: ev, isNew: false, occDate });
+  openSheet(EventDetail, { ev, occDate });
+}
+export function editEvent(ev, occDate) {
+  const mine = isMine(ev) && ev.src !== 'icsub' && ev.src !== 'google';
+  if (mine) openSheet(EventEditor, { initial: ev, isNew: false, occDate });
+  else if (ev.canEdit) openSheet(EventEditor, { initial: ev, isNew: false, occDate, limited: true });
   else openSheet(EventDetail, { ev, occDate });
 }
 
 export function eventMenu(ev, occDate) {
   const mine = isMine(ev) && ev.src !== 'icsub' && ev.src !== 'google';
   const items = [
-    { icon: mine || ev.canEdit ? 'pen' : 'eye', label: mine || ev.canEdit ? '編集' : '詳細を見る', onClick: () => (ev.canEdit && !mine ? openSheet(EventEditor, { initial: ev, isNew: false, occDate, limited: true }) : openEvent(ev, occDate)) },
+    { icon: mine || ev.canEdit ? 'pen' : 'eye', label: mine || ev.canEdit ? '編集' : '詳細を見る', onClick: () => editEvent(ev, occDate) },
     !ev.busy && { icon: 'copy', label: '複製', onClick: () => duplicate(ev, occDate) },
     mine && ev.rrule && { icon: 'x', label: 'この日だけ削除', onClick: () => deleteOne(ev, occDate) },
     mine && { icon: 'trash', label: ev.rrule ? '繰り返しをすべて削除' : '削除', danger: true, onClick: () => deleteEvents([ev.id]) },
@@ -263,10 +270,10 @@ export function EventEditor(props) {
         enterkeyhint="done" maxLength={200} disabled={limited && false} aria-label="タイトル" />
       <div style="height:1px;background:var(--line);margin:0 0 10px" />
       {(sugg.length > 0 && (titleFocus || !ev.title)) || tpls.length ? (
-        <div class="chips scroll" style="margin-bottom:12px">
+        <HScroll outer="mb12" class="chips scroll">
           {tpls.map((t) => <button class="chip" style={colorVars(cats.find((c) => c.id === t.cat)?.color || 'gray')} onClick={() => applyTemplate(t)}><Icon name="star" size={14} />{t.name}</button>)}
           {sugg.map((t) => <button class="chip" onClick={() => applyTitle(t)}>{t}</button>)}
-        </div>
+        </HScroll>
       ) : null}
       {err && <div class="err">{err}</div>}
 
@@ -305,7 +312,7 @@ export function EventEditor(props) {
       {!isAnniv && !isShift && !limited && (
         <div class="field">
           <span class="lb">カテゴリ</span>
-          <div class="chips scroll">
+          <div class="chips">
             {cats.map((c) => (
               <button class={'chip' + (ev.cat === c.id ? ' on' : '')} style={colorVars(c.color)} onClick={() => set({ cat: c.id })}>
                 <Icon name={c.icon} size={16} />{c.name}
@@ -379,7 +386,7 @@ export function EventEditor(props) {
           {!isAnniv && (
             <label class="field">
               <span class="lb"><Icon name="pin" size={15} />場所</span>
-              <input class="input" value={ev.loc} onInput={(e) => set({ loc: e.currentTarget.value })} placeholder="場所を入力" maxLength={300} />
+              <input class="input" value={ev.loc} onInput={(e) => { const v = e.currentTarget.value; const m = { ...(ev.meta || {}) }; if (m.geo && v !== initial.loc) delete m.geo; set({ loc: v, meta: m }); }} placeholder="場所を入力" maxLength={300} />
             </label>
           )}
           {!limited && (
@@ -432,9 +439,11 @@ function chooseScope(changedWhen) {
   });
 }
 
-// ---------- 他の人の予定（見るだけ） ----------
+// ---------- 詳細（自分の予定も、共有された予定も） ----------
 export function EventDetail(props) {
-  const { ev, occDate } = props;
+  const { occDate } = props;
+  // 保存後（天気の地域を設定したときなど）に最新の内容を表示する
+  const ev = (S.events && S.events[props.ev.id]) || props.ev;
   const owner = ownerOf(ev);
   const cat = categoryOf(ev);
   const c = ev.busy ? pal('gray') : pal(cat ? cat.color : 'gray');
@@ -442,23 +451,41 @@ export function EventDetail(props) {
   const d = occDate || ev.date;
   const anniv = ev.kind === 'anniv' ? nextAnniv(ev, todayLocal()) : null;
   const ext = ev.src === 'icsub' || ev.src === 'google';
+  const mine = isMine(ev) && !ext;
+  const canEdit = mine || ev.canEdit;
+  const later = (fn) => { closeSheet(); setTimeout(fn, 230); };
+  const remove = () => {
+    if (ev.rrule && occDate) {
+      openMenu('繰り返しの予定を削除', [
+        { icon: 'x', label: 'この日だけ削除', onClick: () => { closeSheet(); deleteOne(ev, occDate); } },
+        { icon: 'trash', label: 'すべて削除', danger: true, onClick: () => { closeSheet(); deleteEvents([ev.id]); } },
+      ]);
+      return;
+    }
+    closeSheet();
+    deleteEvents([ev.id]);
+  };
+  const share = mine && ev.vis !== 'private' ? (ev.vis === 'groups' ? (ev.groups || []).map(groupById).filter(Boolean).map((g) => g.name).join('・') : 'メンバー') : '';
   return (
-    <Sheet {...props} title={ev.busy ? '予定あり' : ev.title} footer={
+    <Sheet {...props} title={ev.busy ? '予定あり' : ev.title || '（タイトルなし）'} label="予定の詳細" footer={
       <>
-        {!ev.busy && <button class="btn" onClick={() => { closeSheet(); setTimeout(() => duplicate(ev, occDate), 230); }}><Icon name="copy" size={18} />自分の予定に複製</button>}
-        {ev.canEdit && <button class="btn primary" onClick={() => { closeSheet(); setTimeout(() => openSheet(EventEditor, { initial: ev, isNew: false, occDate, limited: true }), 230); }}><Icon name="pen" size={18} />編集</button>}
+        {mine && <button class="btn ic-only danger" onClick={remove} aria-label="削除"><Icon name="trash" size={20} /></button>}
+        {!ev.busy && ev.kind !== 'shift' && <button class={'btn' + (mine ? ' ic-only' : '')} onClick={() => later(() => duplicate(ev, occDate))} aria-label="複製"><Icon name="copy" size={mine ? 20 : 18} />{mine ? '' : '自分の予定に複製'}</button>}
+        {canEdit && <button class="btn primary" onClick={() => later(() => editEvent(ev, occDate))}><Icon name="pen" size={18} />編集</button>}
       </>
     }>
       <div class="rows">
         <div class="rowi"><span class="ibox" style={{ '--cbg': c.bg, '--cink': c.ink }}><Icon name="cal" size={20} /></span>
-          <div class="grow"><div class="ttl">{dayLabel(d)}</div><div class="sub">{timeRange(ev, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}</div></div></div>
-        {owner && <div class="rowi"><Avatar p={owner} /><div class="grow"><div class="ttl">{owner.name}さんの予定</div>{via.length > 0 && <div class="sub">{via.map((g) => g.name).join('・')} で共有</div>}</div></div>}
+          <div class="grow"><div class="ttl">{dayLabel(d)}{ev.endDate && ev.endDate !== ev.date ? ` 〜 ${dayLabel(addDays(d, diffDays(ev.date, ev.endDate)))}` : ''}</div><div class="sub">{timeRange(ev, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}</div></div></div>
+        {!mine && owner && <div class="rowi"><Avatar p={owner} /><div class="grow"><div class="ttl">{owner.name}さんの予定</div>{via.length > 0 && <div class="sub">{via.map((g) => g.name).join('・')} で共有</div>}</div></div>}
         {ext && <div class="rowi"><span class="ibox"><Icon name="link" size={20} /></span><div class="grow"><div class="ttl">外部カレンダーから取り込んだ予定</div><div class="sub">{(ev.meta && ev.meta.subName) || '購読カレンダー'}・ここでは編集できません</div></div></div>}
         {ev.busy && <div class="rowi"><span class="ibox"><Icon name="lock" size={20} /></span><div class="grow"><div class="sub">内容は共有されていません</div></div></div>}
         {cat && !ev.busy && <div class="rowi"><span class="ibox" style={colorVars(cat.color)}><Icon name={cat.icon || 'tag'} size={20} /></span><div class="grow">{cat.name}</div></div>}
         {anniv && <div class="rowi"><span class="ibox" style={colorVars('rose')}><Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={20} /></span><div class="grow">{anniv.days === 0 ? '今日です' : `あと${anniv.days}日`}</div></div>}
-        {ev.loc && <div class="rowi"><span class="ibox"><Icon name="pin" size={20} /></span><div class="grow">{ev.loc}</div></div>}
-        {ev.memo && <div class="rowi"><span class="ibox"><Icon name="note" size={20} /></span><div class="grow" style="white-space:pre-wrap">{ev.memo}</div></div>}
+        {ev.loc && <div class="rowi"><span class="ibox"><Icon name="pin" size={20} /></span><div class="grow" style="min-width:0"><div class="ttl" style="overflow-wrap:anywhere">{ev.loc}</div><div style="margin-top:6px"><MapLink q={ev.loc} /></div></div></div>}
+        {!ev.busy && ev.kind !== 'anniv' && <EventWeather ev={ev} date={d} editable={mine} />}
+        {ev.memo && <div class="rowi"><span class="ibox"><Icon name="note" size={20} /></span><div class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">{ev.memo}</div></div>}
+        {mine && <div class="rowi"><span class="ibox"><Icon name={ev.vis === 'private' ? 'lock' : 'users'} size={20} /></span><div class="grow"><div class="sub">{ev.vis === 'private' ? '自分だけ' : `共有：${share || '―'}`}{(ev.notify || []).length ? `・通知 ${(ev.notify || []).map((n) => notifyLabel(n, ev.allDay)).join('、')}` : ''}</div></div></div>}
       </div>
     </Sheet>
   );
