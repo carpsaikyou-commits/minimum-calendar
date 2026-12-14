@@ -105,7 +105,7 @@ await page.waitForSelector('.sheet >> text=記号のセットを追加');
 await page.fill('.sheet input[placeholder^="例：駅前店"]', '駅前店');
 await page.selectOption('.sheet select', '60');
 ok(await page.isVisible('.sheet >> text=9:00〜18:20・休憩1時間'), 'Aは 9:00〜18:20・休憩1時間');
-await page.click('.sheet label.rowi:has-text("見本のテンプレートを外す") .switch');
+ok(await page.isChecked('.sheet label.rowi:has-text("見本のテンプレートを外す") input'), 'まだ使っていない見本は、初期状態で「外す」になっている');
 await page.screenshot({ path: `${OUT}/01-set.png` });
 await page.click('.sheet button.btn.primary:has-text("追加する")');
 await page.waitForTimeout(500);

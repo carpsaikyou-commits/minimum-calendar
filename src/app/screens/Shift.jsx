@@ -366,7 +366,8 @@ export function ShiftSetSheet(props) {
   const [brk, setBrk] = useState(0);
   // 最初から入っている見本（早番・中番など）で、まだ変えていないもの
   const samples = (S.settings.templates || []).filter((t) => DEFAULT_TEMPLATES.some((d) => d.id === t.id && d.name === t.name && (d.start || '') === (t.start || '') && (d.end || '') === (t.end || '') && d.short === t.short));
-  const [dropSamples, setDropSamples] = useState(false);
+  // 見本がまだ一度も使われていなければ、最初から「外す」にしておく（似た名前が2つ並ばないように）
+  const [dropSamples, setDropSamples] = useState(() => samples.length > 0 && !Object.values(S.events).some((e) => e.kind === 'shift' && e.meta && samples.some((t) => t.id === e.meta.tpl)));
   const exists = (x) => (S.settings.templates || []).some((t) => normCode(t.short || t.name.slice(0, 1)) === normCode(x.short) && (t.loc || '').trim() === loc.trim());
   const list = SHIFT_SET_ABCH.map((x) => ({ ...x, brk: x.allDay ? 0 : brk, skip: exists(x) }));
   const n = list.filter((x) => !x.skip).length;
