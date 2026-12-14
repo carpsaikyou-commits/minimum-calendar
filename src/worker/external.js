@@ -1,5 +1,6 @@
 // 外部カレンダー：iCal URL の購読取り込み／Google OAuth（設定されている場合のみ）
 import { fail, str, uuid, encrypt, decrypt, sha256hex } from './util.js';
+import { eGet, ePut, eDel } from './eph.js';
 import { parseIcs } from '../shared/ics.js';
 import { nowJST, addDays } from '../shared/dates.js';
 
@@ -104,7 +105,7 @@ export const googleConfigured = (env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_C
 
 export async function googleConnectUrl(env, me, origin) {
   const state = crypto.getRandomValues(new Uint8Array(24)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
-  await env.MC.put('gstate:' + (await sha256hex(state)), me, { expirationTtl: 600 });
+  await ePut(env, 'gstate:' + (await sha256hex(state)), me, 600);
   const u = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   u.searchParams.set('client_id', env.GOOGLE_CLIENT_ID);
   u.searchParams.set('redirect_uri', origin + '/api/google/callback');
@@ -121,9 +122,9 @@ export async function googleCallback(env, url) {
   const state = url.searchParams.get('state');
   if (!code || !state) return null;
   const key = 'gstate:' + (await sha256hex(state));
-  const me = await env.MC.get(key);
+  const me = ((await eGet(env, key)) || {}).v;
   if (!me) return null;
-  await env.MC.delete(key);
+  await eDel(env, key);
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },

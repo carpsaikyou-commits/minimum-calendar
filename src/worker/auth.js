@@ -1,4 +1,5 @@
-// 認証（既存版と互換：PBKDF2 / KVセッション / mc_session クッキー）
+// 認証（既存版と互換：PBKDF2 / D1セッション（以前のKVセッションも読める） / mc_session クッキー）
+import { eGet, ePut, eDel, eIncr } from './eph.js';
 import { b64encode, b64decode, sha256hex, timingSafeEqual, randomHex, fail, str, parseJ, uuid } from './util.js';
 
 const SESSION_DAYS = 30;
@@ -20,28 +21,33 @@ function readToken(request) {
   return m ? m[1] : null;
 }
 
+// セッションは D1 の sessions 表に置く（KV は無料枠の書き込みが1日1,000回しかないため）。
+// 以前に KV へ保存したセッション（この変更より前にログインした端末）は、読み込んだときに D1 へ移す
 export async function getSession(env, request) {
   const token = readToken(request);
   if (!token) return null;
-  const key = 'sess:' + (await sha256hex(token));
-  const raw = await env.MC.get(key);
-  if (!raw) return null;
-  const s = JSON.parse(raw);
-  if (Date.now() > s.exp) {
-    await env.MC.delete(key);
-    return null;
+  const id = await sha256hex(token);
+  let row = await env.DB.prepare('SELECT user_id, email, exp, gen FROM sessions WHERE id = ?').bind(id).first();
+  if (!row) {
+    const raw = await env.MC.get('sess:' + id);
+    if (!raw) return null;
+    const o = parseJ(raw, null);
+    if (!o || !o.userId) return null;
+    row = { user_id: o.userId, email: o.email || '', exp: Number(o.exp) || 0, gen: o.gen || 0 };
+    if (Date.now() <= row.exp) {
+      await env.DB.prepare('INSERT OR IGNORE INTO sessions (id, user_id, email, exp, gen, created_at) VALUES (?,?,?,?,?,?)')
+        .bind(id, row.user_id, row.email, row.exp, row.gen, Date.now()).run();
+    }
   }
-  s.token = token;
-  s.key = key;
-  return s; // {userId, email, exp, gen}
+  if (Date.now() > row.exp) return null; // 期限切れ・ログアウト済み（exp = 0）
+  return { userId: row.user_id, email: row.email, exp: row.exp, gen: row.gen || 0, token, key: id };
 }
 
 export async function createSession(env, user) {
   const token = randomHex(32);
   const exp = Date.now() + SESSION_DAYS * 86400000;
-  await env.MC.put('sess:' + (await sha256hex(token)), JSON.stringify({ userId: user.id, email: user.email, exp, gen: user.sess_gen || 0 }), {
-    expirationTtl: SESSION_DAYS * 86400,
-  });
+  await env.DB.prepare('INSERT INTO sessions (id, user_id, email, exp, gen, created_at) VALUES (?,?,?,?,?,?)')
+    .bind(await sha256hex(token), user.id, user.email, exp, user.sess_gen || 0, Date.now()).run();
   return token;
 }
 
@@ -49,13 +55,18 @@ export async function createSession(env, user) {
 export async function renewSession(env, s) {
   if (!s || !s.key || s.exp - Date.now() > 20 * 86400000) return null;
   const exp = Date.now() + SESSION_DAYS * 86400000;
-  await env.MC.put(s.key, JSON.stringify({ userId: s.userId, email: s.email, exp, gen: s.gen || 0 }), { expirationTtl: SESSION_DAYS * 86400 });
+  await env.DB.prepare('UPDATE sessions SET exp = ? WHERE id = ? AND exp > 0').bind(exp, s.key).run();
   return sessionCookie(s.token, SESSION_DAYS * 86400);
 }
 
+// ログアウト：D1 に「ログアウト済み」の印を残す（KV に古いセッションが残っていても使えないように）
 export async function destroySession(env, request) {
   const token = readToken(request);
-  if (token) await env.MC.delete('sess:' + (await sha256hex(token)));
+  if (!token) return;
+  const id = await sha256hex(token);
+  await env.DB.prepare('INSERT INTO sessions (id, user_id, email, exp, gen, created_at) VALUES (?1, \'\', \'\', 0, 0, ?2) ON CONFLICT(id) DO UPDATE SET exp = 0, created_at = ?2')
+    .bind(id, Date.now()).run();
+  try { await env.MC.delete('sess:' + id); } catch (e) { console.log('kv session delete', e && e.message); }
 }
 
 export async function getUser(env, id) {
@@ -110,18 +121,18 @@ export async function resetWithCode(env, body) {
   const email = str(body.email, 200).toLowerCase();
   const password = String(body.password || '');
   const failKey = 'rfail:' + email;
-  const fails = parseInt((await env.MC.get(failKey)) || '0', 10);
+  const fails = ((await eGet(env, failKey)) || { n: 0 }).n;
   if (fails >= 5) fail(429, '試行回数が多すぎます。1時間ほど待ってからお試しください');
   let user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   if (!user) user = await importLegacyUser(env, email);
   const ok = user && user.recovery_hash && timingSafeEqual(new TextEncoder().encode(await codeHash(user.id, body.code)), new TextEncoder().encode(user.recovery_hash));
   if (!ok) {
-    await env.MC.put(failKey, String(fails + 1), { expirationTtl: 3600 });
+    await eIncr(env, failKey, 3600);
     fail(401, 'メールアドレスまたは復元コードが違います');
   }
   if (password.length < 8) fail(400, '新しいパスワードは8文字以上にしてください');
-  await env.MC.delete(failKey);
-  await env.MC.delete('fail:' + email);
+  await eDel(env, failKey);
+  await eDel(env, 'fail:' + email);
   const u2 = await setPassword(env, user, password, { logoutOthers: true });
   const rc = await createRecoveryCode(env, u2);
   return { user: { ...u2, recovery_at: rc.at }, code: rc.code };
@@ -136,7 +147,7 @@ export async function requestResetMail(env, email, origin) {
   const user = await env.DB.prepare('SELECT id, email FROM users WHERE email = ?').bind(email).first();
   if (!user) return; // 登録の有無は返さない
   const token = randomHex(32);
-  await env.MC.put('reset:' + (await sha256hex(token)), JSON.stringify({ userId: user.id, exp: Date.now() + 30 * 60000 }), { expirationTtl: 1800 });
+  await ePut(env, 'reset:' + (await sha256hex(token)), JSON.stringify({ userId: user.id, exp: Date.now() + 30 * 60000 }), 1800);
   const link = `${origin}/?reset=${token}`;
   const text = `ミニマムカレンダーのパスワード再設定のご案内です。\n\n下のリンクを開いて、新しいパスワードを設定してください（30分間有効・1回のみ）。\n${link}\n\nこのメールに心当たりがない場合は、何もせずに削除してください。パスワードは変更されません。`;
   const r = await fetch('https://api.resend.com/emails', {
@@ -151,13 +162,13 @@ export async function resetWithToken(env, body) {
   const token = String(body.token || '');
   if (!/^[0-9a-f]{64}$/.test(token)) fail(400, 'リンクが正しくありません');
   const key = 'reset:' + (await sha256hex(token));
-  const t = parseJ(await env.MC.get(key), null);
+  const t = parseJ(((await eGet(env, key)) || {}).v, null);
   if (!t || Date.now() > t.exp) fail(410, 'リンクの有効期限が切れています。もう一度メールを送ってください');
   const user = await getUser(env, t.userId);
   if (!user) fail(410, 'リンクの有効期限が切れています');
   const password = String(body.password || '');
   if (password.length < 8) fail(400, '新しいパスワードは8文字以上にしてください');
-  await env.MC.delete(key);
+  await eDel(env, key);
   return setPassword(env, user, password, { logoutOthers: true });
 }
 
@@ -199,18 +210,18 @@ export async function login(env, body) {
   const email = str(body.email, 200).toLowerCase();
   const password = String(body.password || '');
   const failKey = 'fail:' + email;
-  const fails = parseInt((await env.MC.get(failKey)) || '0', 10);
+  const fails = ((await eGet(env, failKey)) || { n: 0 }).n;
   if (fails >= 10) fail(429, '試行回数が多すぎます。しばらく待ってからお試しください');
   let user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first();
   if (!user) user = await importLegacyUser(env, email);
   const bad = async () => {
-    await env.MC.put(failKey, String(fails + 1), { expirationTtl: 600 });
+    await eIncr(env, failKey, 600);
     fail(401, 'メールアドレスまたはパスワードが違います');
   };
   if (!user) return bad();
   const hash = await hashPassword(password, b64decode(user.salt));
   if (!timingSafeEqual(hash, b64decode(user.hash))) return bad();
-  await env.MC.delete(failKey);
+  await eDel(env, failKey);
   return user;
 }
 

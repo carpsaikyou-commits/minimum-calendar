@@ -5,6 +5,7 @@ import { occurrences } from '../shared/recur.js';
 import { sendToUser } from './push.js';
 import { syncAllSubs, googleSyncAll } from './external.js';
 import { ensureSchema } from './schema.js';
+import { eGet, ePut, pruneEphemeral } from './eph.js';
 
 function notifText(ev, occ, m) {
   if (ev.kind === 'anniv') {
@@ -33,9 +34,10 @@ function notifText(ev, occ, m) {
 
 export async function runNotifications(env) {
   const now = Date.now();
-  const last = Number(await env.MC.get('cron:notify:last')) || now - 5 * 60000;
+  // 前回の実行時刻は D1 に置く（5分ごとに KV へ書くと、無料枠の書き込み回数を使い切ってしまうため）
+  const last = Number(((await eGet(env, 'cron:notify:last')) || {}).v) || now - 5 * 60000;
   const windowStart = Math.max(last, now - 30 * 60000);
-  await env.MC.put('cron:notify:last', String(now));
+  await ePut(env, 'cron:notify:last', String(now));
   const users = (await env.DB.prepare('SELECT DISTINCT user_id FROM push_subs').all()).results.map((r) => r.user_id);
   if (!users.length) return 0;
   const today = nowJST().date;
@@ -75,5 +77,8 @@ export async function runCron(env, event) {
   if (minute % 30 < 5) {
     try { await syncAllSubs(env); } catch (e) { console.log('ics error', e && e.message); }
     try { await googleSyncAll(env); } catch (e) { console.log('google error', e && e.message); }
+  }
+  if (minute < 5) {
+    try { await pruneEphemeral(env); } catch (e) { console.log('prune error', e && e.message); }
   }
 }

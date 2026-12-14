@@ -234,6 +234,26 @@ export const SCHEMA = [
     data TEXT NOT NULL,
     fetched_at INTEGER NOT NULL
   )`,
+  // ログイン中の端末（トークンそのものではなく SHA-256 だけを保存）。exp = 0 はログアウト済みの印
+  // KV は無料枠の書き込みが1日1,000回（アカウント共通）しかないため、セッションは D1 に置く
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    exp INTEGER NOT NULL,
+    gen INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+  `CREATE INDEX IF NOT EXISTS sessions_exp ON sessions(exp)`,
+  // 短い期間だけ使う値（回数制限・ログイン失敗回数・パスワード再設定の鍵など）
+  `CREATE TABLE IF NOT EXISTS ephemeral (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL DEFAULT '',
+    n INTEGER NOT NULL DEFAULT 0,
+    exp INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS ephemeral_exp ON ephemeral(exp)`,
 ];
 
 // 既存の表に列を足す変更（すでにある場合は無視する）
@@ -244,7 +264,7 @@ export const ALTERS = [
   'ALTER TABLE users ADD COLUMN recovery_at INTEGER',
 ];
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 let ensured = false;
 export async function ensureSchema(env) {
@@ -257,7 +277,8 @@ export async function ensureSchema(env) {
     for (const a of ALTERS) {
       try { await env.DB.prepare(a).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) console.log('alter', e && e.message); }
     }
-    await env.MC.put(key, String(Date.now()));
+    // KV の書き込みが上限に達していても止めない（表の作成は何度実行しても同じ結果）
+    try { await env.MC.put(key, String(Date.now())); } catch (e) { console.log('schema flag', e && e.message); }
   }
   ensured = true;
 }

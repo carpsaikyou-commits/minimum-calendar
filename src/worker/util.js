@@ -1,3 +1,4 @@
+import { eIncr } from './eph.js';
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -88,10 +89,12 @@ export async function decrypt(env, enc) {
   return new TextDecoder().decode(pt);
 }
 
+// 回数制限（D1 に数を置く）。データベースの一時的な不調で、全部の操作が止まらないようにする
 export async function rateLimit(env, key, limit, ttlSec) {
-  const k = 'rl:' + key;
-  const n = parseInt((await env.MC.get(k)) || '0', 10);
-  if (n >= limit) return false;
-  await env.MC.put(k, String(n + 1), { expirationTtl: Math.max(60, ttlSec) });
-  return true;
+  try {
+    return (await eIncr(env, 'rl:' + key, ttlSec)) <= limit;
+  } catch (e) {
+    console.log('rateLimit', key.split(':')[0], e && e.message);
+    return true;
+  }
 }

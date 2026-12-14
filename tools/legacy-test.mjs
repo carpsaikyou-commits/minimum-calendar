@@ -65,5 +65,14 @@ console.log('■ アカウントが見つからない古いログイン情報');
 r = await call('GET', '/api/me', `mc_session=${tO}`);
 ok(r.status === 200 && r.data.me === null, 'エラーにならず、ログアウト状態として開く');
 ok(/Max-Age=0/.test(r.cookie), '古いログイン情報を消す');
+console.log('■ 旧版のログイン情報でログアウト');
+r = await call('POST', '/api/logout', `mc_session=${tA}`);
+ok(r.status === 200, 'ログアウトできる');
+// KV の削除に失敗した場合を想定して、旧版のログイン情報を書き戻しても使えないこと
+const back = '/tmp/claude-0/s/329010631094/scratchpad/legacy-kv-back.json';
+writeFileSync(back, JSON.stringify([{ key: `sess:${sha(tA)}`, value: JSON.stringify({ userId: A.id, email: A.email, exp: Date.now() + 86400000 }) }]));
+execFileSync('npx', ['wrangler', 'kv', 'bulk', 'put', back, '--binding', 'MC', '--local'], { stdio: 'ignore' });
+r = await call('GET', '/api/me', `mc_session=${tA}`);
+ok(r.status === 200 && r.data.me === null, 'ログアウトしたログイン情報は、KV に残っていても使えない');
 console.log(`\n結果: ${pass} 件成功 / ${fail} 件失敗`);
 process.exit(fail ? 1 : 0);

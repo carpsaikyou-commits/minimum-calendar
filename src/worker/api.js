@@ -220,9 +220,10 @@ export async function handleApi(request, env, url, ctx) {
       env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(me),
       env.DB.prepare('DELETE FROM ics_subs WHERE user_id = ?').bind(me),
       env.DB.prepare('UPDATE invites SET revoked_at = ? WHERE created_by = ? AND revoked_at IS NULL').bind(Date.now(), me),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(me),
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(me),
     ]);
-    await env.MC.delete('google2:' + me);
+    try { await env.MC.delete('google2:' + me); } catch (e) { console.log('kv google delete', e && e.message); }
     await destroySession(env, request);
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', 0) });
   }
