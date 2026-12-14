@@ -253,8 +253,8 @@ function SharingNow({ onOpen }) {
 }
 
 // ---------- テンプレートの編集 ----------
-const BRK_OPTS = Array.from({ length: 37 }, (_, i) => i * 5); // 0〜180分
-const tplWork = (t) => {
+export const BRK_OPTS = Array.from({ length: 37 }, (_, i) => i * 5); // 0〜180分
+export const tplWork = (t) => {
   if (t.allDay || !t.start || !t.end) return 0;
   let m = toMinutes(t.end) - toMinutes(t.start);
   if (m <= 0) m += 1440;
@@ -263,7 +263,7 @@ const tplWork = (t) => {
 const toMinutes = (x) => { const [h, mi] = String(x).split(':').map(Number); return h * 60 + mi; };
 
 // まだ使っていない色（休みに使うグレーは避ける）
-const freeColor = () => {
+export const freeColor = () => {
   const used = new Set((S.settings.templates || []).map((t) => t.color));
   return COLOR_KEYS.find((k) => k !== 'gray' && !used.has(k)) || COLOR_KEYS[Math.floor(Math.random() * 6)];
 };
@@ -403,14 +403,18 @@ export function TemplateEditor(props) {
 }
 
 // ---------- 記号のセット（A・B・C・H・休）をまとめて追加 ----------
+// 最初から入っている見本（早番・中番など）で、まだ変えていないもの
+export const sampleTemplates = () => (S.settings.templates || []).filter((t) => DEFAULT_TEMPLATES.some((d) => d.id === t.id && d.name === t.name && (d.start || '') === (t.start || '') && (d.end || '') === (t.end || '') && d.short === t.short));
+// 見本のうち、まだ一度もシフトに使っていないもの
+export const unusedSamples = (samples = sampleTemplates()) => samples.filter((t) => !Object.values(S.events).some((e) => e.kind === 'shift' && e.meta && e.meta.tpl === t.id));
+
 export function ShiftSetSheet(props) {
   const wps = workplaces();
-  const [loc, setLoc] = useState(wps.length === 1 ? wps[0] : '');
+  const [loc, setLoc] = useState(props.loc != null ? props.loc : wps.length === 1 ? wps[0] : '');
   const [brk, setBrk] = useState(0);
-  // 最初から入っている見本（早番・中番など）で、まだ変えていないもの
-  const samples = (S.settings.templates || []).filter((t) => DEFAULT_TEMPLATES.some((d) => d.id === t.id && d.name === t.name && (d.start || '') === (t.start || '') && (d.end || '') === (t.end || '') && d.short === t.short));
+  const samples = sampleTemplates();
   // 見本がまだ一度も使われていなければ、最初から「外す」にしておく（似た名前が2つ並ばないように）
-  const [dropSamples, setDropSamples] = useState(() => samples.length > 0 && !Object.values(S.events).some((e) => e.kind === 'shift' && e.meta && samples.some((t) => t.id === e.meta.tpl)));
+  const [dropSamples, setDropSamples] = useState(() => samples.length > 0 && unusedSamples(samples).length === samples.length);
   const exists = (x) => (S.settings.templates || []).some((t) => normCode(t.short || t.name.slice(0, 1)) === normCode(x.short) && (t.loc || '').trim() === loc.trim());
   const list = SHIFT_SET_ABCH.map((x) => ({ ...x, brk: x.allDay ? 0 : brk, skip: exists(x) }));
   const n = list.filter((x) => !x.skip).length;

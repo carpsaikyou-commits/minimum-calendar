@@ -74,7 +74,7 @@ export function privacyHtml(env) {
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>プライバシーポリシー｜ミニマムカレンダー</title><meta name="theme-color" content="#ffffff"><link rel="icon" href="/icons/icon-192.png?v=2">
 <style>
-body{margin:0;background:#F5F5F7;color:#36363B;font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.85;-webkit-font-smoothing:antialiased}
+body{margin:0;background:#F5F5F7;color:#36363B;font-family:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;line-height:1.85;-webkit-font-smoothing:antialiased}
 main{max-width:680px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom))}
 a.back{display:inline-flex;align-items:center;gap:6px;color:#36363B;text-decoration:none;font-weight:700;font-size:14px;padding:8px 14px;border-radius:999px;background:#fff;border:1px solid #ECECF0}
 h1{font-size:22px;margin:22px 4px 6px}p.date{margin:0 4px 18px;color:#6F6F77;font-size:13px}

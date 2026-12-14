@@ -8,10 +8,10 @@ const b64 = (p) => readFileSync(p).toString('base64');
 const poster = `data:image/png;base64,${b64(G + '/shots/cal.png')}`;
 const icon = `data:image/png;base64,${b64('/home/user/minimum-calendar/public/icons/icon-512.png')}`;
 const page = (kind) => `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&display=block">
 <style>
 *{box-sizing:border-box}body{margin:0}
-.c{width:1200px;height:630px;position:relative;overflow:hidden;background:#fff;font-family:"Zen Maru Gothic",sans-serif;color:#36363B;
+.c{width:1200px;height:630px;position:relative;overflow:hidden;background:#fff;font-family:"Noto Sans JP", sans-serif;color:#36363B;
 background:radial-gradient(560px 420px at 92% 0%,rgba(221,138,158,.20),transparent 70%),radial-gradient(620px 460px at 0% 100%,rgba(166,176,214,.20),transparent 70%),#fff}
 .l{position:absolute;left:84px;top:0;bottom:0;width:640px;display:flex;flex-direction:column;justify-content:center}
 .brand{display:flex;align-items:center;gap:18px;font-size:30px;font-weight:700;letter-spacing:.04em}

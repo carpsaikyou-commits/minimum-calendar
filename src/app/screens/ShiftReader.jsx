@@ -1,14 +1,14 @@
 // AIでシフト表を読み取る：選ぶ → 切り取る → 読み取る → 自分を選ぶ → 確認・修正 → まとめて登録
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
-import { S, saveEvents, updateSettings, setUi, toast } from '../lib/store.js';
+import { S, saveEvents, updateSettings, setUi, toast, newId } from '../lib/store.js';
 import { post, ApiError } from '../lib/api.js';
 import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE } from '../ui.jsx';
-import { colorVars, pal, normCode, brkLabel } from '../lib/defaults.js';
-import { myShiftOn, hm, dayTone, monthWeeks } from '../lib/cal.js';
+import { colorVars, pal, normCode, brkLabel, COLOR_KEYS, SHIFT_SET_ABCH } from '../lib/defaults.js';
+import { myShiftOn, hm, dayTone, monthWeeks, minutesLabel } from '../lib/cal.js';
 import { todayLocal, parts, addMonths, WD, dow, ymd, pad, isTime } from '../../shared/dates.js';
 import { shiftEvent, workplaces, tplTime } from './shiftOps.js';
-import { TemplateEditor } from './Shift.jsx';
+import { TemplateEditor, ShiftSetSheet, BRK_OPTS, tplWork, sampleTemplates, unusedSamples } from './Shift.jsx';
 import { openAuth } from './Auth.jsx';
 import { ReaderShare } from './ShiftShare.jsx';
 import { shareShifts, targetInfo, monthRange, rulesCovering } from '../lib/shiftShare.js';
@@ -281,6 +281,7 @@ export function ShiftReader(props) {
                 <label class="field grow" style="margin:0"><span class="lb">表でのあなたの名前</span><input class="input" value={nameHint} placeholder="例：山田" maxLength={30} onInput={(e) => setNameHint(e.currentTarget.value)} /></label>
               </div>
               <WpPick wps={wps} wp={wp} setWp={setWp} />
+              <CodesHint wp={wp} />
               <div class="src-grid">
                 <label class="src-btn"><span class="ibox"><Icon name="camera" /></span>カメラで撮る<small>紙のシフト表</small>
                   <input type="file" accept="image/*" capture="environment" onChange={(e) => e.currentTarget.files.length && addFiles(e.currentTarget.files)} /></label>
@@ -298,6 +299,7 @@ export function ShiftReader(props) {
                 <label class="field grow" style="margin:0"><span class="lb">あなたの名前</span><input class="input" value={nameHint} onInput={(e) => setNameHint(e.currentTarget.value)} /></label>
               </div>
               <WpPick wps={wps} wp={wp} setWp={setWp} />
+              <CodesHint wp={wp} />
               <label class="field"><span class="lb">シフト表の文字を貼り付け</span>
                 <textarea class="input" rows={9} value={text} placeholder={'例）\n1日(月) 早番 9:00-18:00\n2日(火) 休み\n3日(水) 遅番 12-21'} onInput={(e) => setText(e.currentTarget.value)} maxLength={20000} /></label>
               <button class="link-btn" onClick={() => setText(null)}><Icon name="left" size={14} />画像・PDFから読み取る</button>
@@ -541,19 +543,24 @@ function rowTemplate(x) {
 
 // 未登録の記号（テンプレートにない記号）を、記号ごとにまとめる
 // 時刻が分からない勤務は、勤務時間を設定するまで登録できない（終日の予定として勝手に入れない）
+// 記号の勤務時間は、表の凡例の時刻を使う。その日だけ書かれた時刻（早上がりなど）は、全部の日で同じときだけ使う
 export function unregistered(rows) {
   const map = new Map();
   for (const x of rows) {
     if (x.tplId !== '_custom' || !x.label) continue;
     const k = normCode(x.label);
-    if (!map.has(k)) map.set(k, { code: x.label.trim(), key: k, n: 0, blocking: false, start: null, end: null, off: false });
+    if (!map.has(k)) map.set(k, { code: x.label.trim(), key: k, n: 0, blocking: false, start: null, end: null, off: false, ex: new Set(), exAll: true });
     const g = map.get(k);
     g.n++;
-    if (x.start && x.end && !g.start) { g.start = x.start; g.end = x.end; }
+    if (x.start && x.end && !x.explicit && !g.start) { g.start = x.start; g.end = x.end; }
+    if (x.explicit && x.start && x.end) g.ex.add(`${x.start}-${x.end}`); else g.exAll = false;
     if (x.kind === 'off' || x.kind === 'paid_leave') g.off = true;
     if (x.include && !(x.start && x.end) && !(x.kind === 'off' || x.kind === 'paid_leave')) g.blocking = true;
   }
-  return [...map.values()];
+  return [...map.values()].map(({ ex, exAll, ...g }) => {
+    if (!g.start && exAll && ex.size === 1) [g.start, g.end] = [...ex][0].split('-');
+    return g;
+  });
 }
 
 function statusOf(x) {
@@ -582,26 +589,154 @@ function buildRows(p, r, wp) {
   });
 }
 
+// ---------- 記号の勤務時間・休憩 ----------
+// 自分で登録した記号（見本以外のテンプレート）があるか
+const hasOwnCodes = (wp) => { const samples = sampleTemplates(); return candTpls(wp).some((t) => !samples.includes(t)); };
+
+// 読み取り前：記号の時間をまだ登録していない人にだけ出す1行の案内
+function CodesHint({ wp }) {
+  if (hasOwnCodes(wp)) return null;
+  return (
+    <div class="codes-hint">
+      <button class="link-btn" onClick={() => openSheet(ShiftSetSheet, { loc: wp || undefined })}><Icon name="clock" size={14} />記号（A・B・C・Hなど）の勤務時間と休憩を先に登録する</button>
+      <div class="hint">登録しておくと、記号だけの表も時間・休憩つきでそのまま入ります。読み取ったあとに登録することもできます。</div>
+    </div>
+  );
+}
+
+// 同じ記号の日に、登録した記号の勤務時間を当てはめる（その日に時刻が書かれていれば、その時刻を使う）
+const applyTpls = (rs, tpls) => rs.map((x) => {
+  if (x.tplId !== '_custom') return x;
+  const t = tpls.find((t) => normCode(t.short) === normCode(x.label));
+  if (!t) return x;
+  const own = x.explicit && x.start && x.end;
+  const n = { ...x, tplId: t.id, start: t.allDay ? null : own ? x.start : t.start, end: t.allDay ? null : own ? x.end : t.end, include: true };
+  return { ...n, ...statusOf(n), include: true };
+});
+
+// 未登録の記号を、勤務時間・休憩といっしょにまとめて登録する
+// 表に時刻が無い記号は、A・B・C・H の見本の時間を仮に入れる（確認してから保存する）
+export function CodeSetSheet(props) {
+  const { groups, wp, onSaved } = props;
+  const loc = (wp || '').trim().slice(0, 60);
+  const tplsNow = S.settings.templates || [];
+  const [rows, setRows] = useState(() => {
+    const used = new Set(tplsNow.map((t) => t.color));
+    const free = COLOR_KEYS.filter((k) => k !== 'gray' && !used.has(k));
+    // ほかの記号で使っている休憩時間を最初の値にする（いちばん多いもの）
+    const cnt = {};
+    tplsNow.filter((t) => !t.allDay && t.brk > 0).forEach((t) => { cnt[t.brk] = (cnt[t.brk] || 0) + 1; });
+    const brk0 = Number(Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0]) || 0;
+    return groups.map((g) => {
+      const p = SHIFT_SET_ABCH.find((x) => normCode(x.short) === g.key);
+      const fromTable = !!(g.start && g.end);
+      const off = g.off || (!fromTable && !!(p && p.isOff));
+      let color = p && !used.has(p.color) ? p.color : free.shift() || (p ? p.color : 'blue');
+      if (off && !p) color = 'lightgreen';
+      used.add(color);
+      const sample = !fromTable && p && !p.allDay;
+      return {
+        key: g.key, n: g.n, type: off ? 'off' : 'work', color,
+        name: p ? p.name : /^[A-Z0-9]+$/.test(g.key) ? `${g.key}シフト` : g.code,
+        start: fromTable ? g.start : sample ? p.start : '', end: fromTable ? g.end : sample ? p.end : '',
+        brk: off ? 0 : brk0, src: fromTable ? 'table' : sample ? 'sample' : '',
+      };
+    });
+  });
+  const [err, setErr] = useState('');
+  // 見本（早番・中番など）がまだ使われていなければ外す（同じ名前が2つ並ばないように）
+  const usedByRows = new Set((props.rowTplIds || []));
+  const drop = unusedSamples().filter((t) => !usedByRows.has(t.id) && rows.some((r) => r.type !== 'skip' && r.name.trim() === t.name));
+  const set = (i, p) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p, ...(p.start || p.end ? { src: '' } : {}) } : r)));
+  const setAllBrk = (b) => setRows((rs) => rs.map((r) => (r.type === 'work' ? { ...r, brk: b } : r)));
+  const work = rows.filter((r) => r.type === 'work');
+  const allBrk = work.length && work.every((r) => r.brk === work[0].brk) ? work[0].brk : null;
+  const n = rows.filter((r) => r.type !== 'skip').length;
+  const save = () => {
+    for (const r of rows) if (r.type === 'work' && !(isTime(r.start) && isTime(r.end))) { setErr(`記号「${r.key}」の勤務時間を入力してください`); return; }
+    const cur = S.settings.templates || [];
+    const add = rows.filter((r) => r.type !== 'skip' && !cur.some((t) => normCode(t.short || t.name.slice(0, 1)) === r.key && (t.loc || '').trim() === loc)).map((r) => {
+      const off = r.type === 'off';
+      return {
+        id: newId('t'), name: (r.name.trim() || r.key).slice(0, 20), short: r.key.slice(0, 3), allDay: off, isOff: off, start: off ? '' : r.start, end: off ? '' : r.end, brk: off ? 0 : Number(r.brk) || 0,
+        color: r.color, loc, notify: [], noShare: false, share: { vis: 'private', groups: [], busyGroups: [] },
+      };
+    });
+    if (!add.length) { closeSheet(); return; }
+    const dropIds = new Set(drop.map((t) => t.id));
+    updateSettings({ templates: [...cur.filter((t) => !dropIds.has(t.id)), ...add] });
+    closeSheet();
+    if (onSaved) onSaved(add);
+    toast(`${add.map((t) => t.short).join('・')}を登録しました。次回から自動で入ります`);
+  };
+  return (
+    <Sheet {...props} title="記号の時間をまとめて登録" footer={<button class="btn primary lg" onClick={save} disabled={!n}><Icon name="check" size={20} />{n ? `${n}つの記号を登録して反映` : '登録する記号がありません'}</button>}>
+      <p class="hint" style="margin:0 2px 12px">{loc ? `「${loc}」の` : ''}記号ごとの勤務時間と休憩です。この表の同じ記号の日にまとめて反映し、次回からは記号だけの表でも自動で入ります。</p>
+      {work.length > 1 && (
+        <label class="field"><span class="lb">休憩時間（まとめて設定）</span>
+          <select class="select" value={allBrk == null ? '' : String(allBrk)} onChange={(e) => e.currentTarget.value !== '' && setAllBrk(Number(e.currentTarget.value))}>
+            {allBrk == null && <option value="">記号ごとに違う</option>}
+            {BRK_OPTS.map((m) => <option value={String(m)}>{brkLabel(m)}</option>)}
+          </select>
+        </label>
+      )}
+      <div class="cs-list">
+        {rows.map((r, i) => {
+          const w = r.type === 'work' && isTime(r.start) && isTime(r.end) ? tplWork({ start: r.start, end: r.end, brk: r.brk }) : 0;
+          return (
+            <div class={'cs-row' + (r.type === 'skip' ? ' skip' : '')} data-code={r.key}>
+              <div class="cs-top">
+                <span class={'sw' + (r.type === 'off' ? ' off' : '')} style={colorVars(r.color)}>{r.key}</span>
+                <input class="input" value={r.name} maxLength={20} onInput={(e) => set(i, { name: e.currentTarget.value })} aria-label={`記号 ${r.key} のシフト名`} />
+                <select class="select" value={r.type} onChange={(e) => set(i, { type: e.currentTarget.value })} aria-label={`記号 ${r.key} の種類`}>
+                  <option value="work">勤務</option><option value="off">休み</option><option value="skip">登録しない</option>
+                </select>
+              </div>
+              {r.type === 'work' && (
+                <div class="cs-times">
+                  <input type="time" class="input" value={r.start} onInput={(e) => set(i, { start: e.currentTarget.value })} aria-label={`記号 ${r.key} の開始`} />
+                  <span class="muted">〜</span>
+                  <input type="time" class="input" value={r.end} onInput={(e) => set(i, { end: e.currentTarget.value })} aria-label={`記号 ${r.key} の終了`} />
+                  <select class="select" value={String(r.brk)} onChange={(e) => set(i, { brk: Number(e.currentTarget.value) })} aria-label={`記号 ${r.key} の休憩`}>
+                    {BRK_OPTS.map((m) => <option value={String(m)}>{m ? `休憩${brkLabel(m)}` : '休憩なし'}</option>)}
+                  </select>
+                </div>
+              )}
+              <div class="cs-sub small muted">
+                {r.n}日分{r.type === 'off' ? '・休みとして登録（終日）' : r.type === 'skip' ? '・この記号の日は登録しません' : ''}
+                {r.type === 'work' && w > 0 ? `・実働 ${minutesLabel(w)}` : ''}
+                {r.type === 'work' && r.end && r.start && r.end <= r.start ? '・翌日までの勤務' : ''}
+                {r.type === 'work' && r.src === 'table' ? '・時間は表から読み取りました' : ''}
+                {r.type === 'work' && r.src === 'sample' ? <span class="warn-t">・見本の時間です。勤務先の時間と違うときは直してください</span> : ''}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {drop.length > 0 && <p class="hint" style="margin:10px 2px 0">名前が同じ見本（{drop.map((t) => `${t.short} ${t.name}`).join('・')}）は使われていないため外します。</p>}
+      {err && <div class="err">{err}</div>}
+    </Sheet>
+  );
+}
+
 // 未登録の記号：勤務時間を設定するよう促し、保存したら同じ記号の日にまとめて反映する
 function UnregPanel({ rows, setRows, wp }) {
   const groups = unregistered(rows);
   if (!groups.length) return null;
+  const setAll = () => openSheet(CodeSetSheet, { groups, wp, rowTplIds: [...new Set(rows.map((x) => x.tplId))], onSaved: (tpls) => setRows((rs) => applyTpls(rs, tpls)) });
   const setup = (g) => openSheet(TemplateEditor, {
     title: `記号「${g.code}」を登録`, short: g.code.slice(0, 3), name: /^[A-Za-zＡ-Ｚａ-ｚ0-9０-９]+$/.test(g.code) ? `${g.code}シフト` : g.code,
     start: g.start || '', end: g.end || '', isOff: g.off, loc: wp || '',
-    onSaved: (t) => setRows((rs) => rs.map((x) => {
-      if (x.tplId !== '_custom' || normCode(x.label) !== g.key) return x;
-      const n = { ...x, tplId: t.id, start: t.allDay ? null : t.start, end: t.allDay ? null : t.end, include: true };
-      return { ...n, ...statusOf(n), include: true };
-    })),
+    onSaved: (t) => setRows((rs) => applyTpls(rs, [t])),
   });
   const blocking = groups.some((g) => g.blocking);
   return (
     <div class="unreg" role="status">
       <h4><Icon name="alert" size={16} />未登録の記号があります</h4>
-      <div class="small">{blocking ? '勤務時間が分からないため、このままでは登録できません。' : ''}記号をタップして勤務時間を設定すると、同じ記号の日にまとめて反映し、次回からは自動で変換します。</div>
+      <div class="small">{blocking ? '勤務時間が分からないため、このままでは登録できません。' : ''}記号の勤務時間と休憩を一度登録すると、同じ記号の日にまとめて反映し、次回からは自動で入ります。</div>
+      <button class="btn primary sm" style="margin-top:10px" onClick={setAll}><Icon name="clock" size={16} />{groups.length > 1 ? `${groups.map((g) => g.code).join('・')} の時間をまとめて登録` : `「${groups[0].code}」の時間を登録`}</button>
       <div class="codes">
-        {groups.map((g) => <button onClick={() => setup(g)} aria-label={`記号 ${g.code} の勤務時間を設定`}><b>{g.code}</b><span class="small muted">{g.n}日</span><Icon name="right" size={14} /></button>)}
+        {groups.map((g) => <button onClick={() => setup(g)} aria-label={`記号 ${g.code} を詳しく設定`}><b>{g.code}</b><span class="small muted">{g.n}日</span><Icon name="right" size={14} /></button>)}
       </div>
       {blocking && <p class="hint" style="margin:8px 0 0">登録しない日は、下の一覧で「登録しない」を選んでください。</p>}
     </div>
@@ -669,6 +804,9 @@ function Preview({ rows, setRows, result, person, wp, onBack }) {
         {rows.map((x, i) => {
           const d = x.date;
           const t = rowTemplate(x);
+          // 登録してある記号と違う時刻が表に書かれていた日（早上がりなど）。ワンタップでいつもの時間に戻せる
+          const b0 = x.include && tpls.find((tt) => tt.id === x.tplId);
+          const base = b0 && !b0.allDay && x.start && x.end && (x.start !== b0.start || x.end !== b0.end) ? b0 : null;
           return (
             <div class={'pv-row' + (x.include && x.confidence < 0.7 ? ' low' : '') + (!x.include ? ' skip' : '')} data-d={d}>
               <div class={'dt ' + dayTone(d)}><b>{parts(d)[2]}</b><span>{WD[dow(d)]}</span></div>
@@ -684,6 +822,8 @@ function Preview({ rows, setRows, result, person, wp, onBack }) {
                     <input type="time" class="input" value={x.end || ''} onInput={(e) => isTime(e.currentTarget.value) && upd(i, { end: e.currentTarget.value })} aria-label="終了" />
                   </>
                 )}
+                {x.include && !t.allDay && t.brk > 0 && <span class="tag">休憩{brkLabel(t.brk)}</span>}
+                {base && <button class="btn xs line" onClick={() => upd(i, { start: base.start, end: base.end })}><Icon name="undo" size={13} />いつもの {hm(base.start)}〜{hm(base.end)} にする</button>}
                 {x.include && x.status === 'new' && <span class="tag blue">新規</span>}
                 {x.include && x.status === 'change' && <span class="tag pink">変更：{x.existing.title}→{t.name}</span>}
                 {x.status === 'same' && <span class="tag">登録済み</span>}

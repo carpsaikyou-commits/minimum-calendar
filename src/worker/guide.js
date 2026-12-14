@@ -31,7 +31,7 @@ const feat = ({ id, flip, gray, h2, body, img, alt, tips }) => `
 const CSS = `:root{--bg:#fff;--bg2:#F5F5F7;--ink:#36363B;--ink2:#6F6F77;--line:#DCDCE2;--link:#9C4760;--btn:#36363B;--rs:#DD8A9E;--rs-bg:#FBEDF1;--bezel:#2E2E33;--nav:rgba(255,255,255,.84);color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:64px;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1}
 a{color:var(--link);text-decoration:none}
 a:hover{text-decoration:underline}
 img,video{max-width:100%}
@@ -163,7 +163,7 @@ ${ogTags(origin, '/guide/', '使い方ガイド｜ミニマムカレンダー', 
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap">
 <style>
 ${CSS}</style>
 </head>
@@ -250,6 +250,7 @@ ${CSS}</style>
   ${feat({ id: 'reader', h2: 'シフト表は、<br>写真から。', img: img.reader, alt: '読み取ったシフトを確認する画面',
     body: '職場のシフト表を<strong>写真・スクショ・PDF・文章</strong>から読み取り、<strong>あなたのシフトだけ</strong>をまとめて登録できます。登録する前に、内容を確認・修正できます。',
     tips: [
+      ['記号だけの表も、時間・休憩つきで', 'A・B・C・Hなどの記号の勤務時間と休憩を一度登録すると、記号だけの表でもそのまま入ります。はじめて読み取ったときに、まとめて登録できます。'],
       ['あなたを選ぶだけ', '表に何人も載っているときは、あなたの名前を選びます。ほかの人のシフトは保存しません。'],
       ['必要な範囲だけ', '画像は切り取ってから送れます。元の画像はサーバーに保存しません。'],
       ['AIで読み取ります', '読み取りには外部のAIサービスを使います。送る前に、使うサービスを画面でお知らせします。ログインが必要です。'],
@@ -289,6 +290,7 @@ ${CSS}</style>
       <details><summary>相手が変えた予定は、すぐに見えますか？</summary><p>アプリをひらいたときと、ひらいている間は1分ごとに、新しい内容を受け取ります。すぐに確かめたいときは、設定の「同期」をタップしてください。</p></details>
       <details><summary>通知が届きません。</summary><p>iPhone・iPadでは、ホーム画面に追加したアプリでだけ通知を受け取れます（iOS 16.4以降）。追加したアプリで、設定 →「通知」→「この端末で通知を受け取る」をオンにしてください。</p></details>
       <details><summary>GoogleカレンダーやiPhoneのカレンダーにも表示したい。</summary><p>設定 →「ほかのカレンダーと連携」で購読URLをつくり、お使いのカレンダーアプリに登録します。相手のアプリが数時間おきに読み込むので、すぐには反映されません。ほかのカレンダーの予定を取り込むこともできます。</p></details>
+      <details><summary>記号だけのシフト表を読み取ると、時間が入りません。</summary><p>記号（A・B・C・Hなど）の勤務時間と休憩を、一度だけ登録してください。読み取ったあとの確認画面の「時間をまとめて登録」か、シフト画面の「記号のセットをまとめて追加」から登録できます。次回からは、記号だけの表でも時間と休憩が自動で入ります。</p></details>
       <details><summary>パスワードを忘れました。</summary><p>ログイン画面の「パスワードを忘れた場合」から、登録したときに表示された「復元コード」を使って再設定できます。復元コードは、ログイン中に設定の「復元コード」から作り直せます。</p></details>
       <details><summary>このガイドを、もう一度見たい。</summary><p>アプリの設定 →「その他」→「使い方ガイド（動画）」から、いつでもひらけます。</p></details>
     </div>
@@ -324,7 +326,7 @@ ${ogTags(origin, '/guide/video', '動画でわかる使い方｜ミニマムカ�
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap">
 <style>
 ${CSS}</style>
 </head>

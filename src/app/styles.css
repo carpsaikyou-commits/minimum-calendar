@@ -13,7 +13,7 @@
   --shadow-card: 0 1px 2px rgba(34,34,44,.04), 0 8px 22px -14px rgba(34,34,44,.20);
   --shadow-pop: 0 18px 50px -12px rgba(34,34,44,.35), 0 2px 6px rgba(34,34,44,.08);
   --sat-top: env(safe-area-inset-top, 0px); --sat-bot: env(safe-area-inset-bottom, 0px);
-  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
   --ease: cubic-bezier(.2, .8, .2, 1);
   --top-h: 56px;
 }
@@ -866,6 +866,18 @@ div.wx-row, button.wx-row.muted { border: 1px dashed var(--line2); border-radius
 .unreg .codes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .unreg .codes button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: #fff; border: 1px solid var(--line2); font-weight: 700; font-size: .85rem; }
 .unreg .codes b { font-size: .95rem; }
+.codes-hint { margin: -2px 2px 14px; }
+.codes-hint .hint { margin: 2px 0 0 18px; }
+.cs-list { display: grid; gap: 10px; }
+.cs-row { border: 1px solid var(--line); border-radius: 16px; padding: 10px; display: grid; gap: 8px; }
+.cs-row.skip { opacity: .55; }
+.cs-row .cs-top { display: grid; grid-template-columns: 38px minmax(0, 1fr) 104px; gap: 8px; align-items: center; }
+.cs-row .sw { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--csoft, var(--c)); color: var(--cink, #fff); font-weight: 700; font-size: .9rem; }
+.cs-row .sw.off { background: var(--cbg); color: var(--cink); box-shadow: inset 0 0 0 1px var(--csoft); }
+.cs-row .cs-times { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 1.15fr); gap: 6px; align-items: center; }
+.cs-row .cs-times .input, .cs-row .cs-times .select { min-width: 0; padding-left: 8px; padding-right: 8px; }
+.cs-row .cs-sub { padding: 0 2px; line-height: 1.5; }
+.warn-t { color: var(--warn); font-weight: 700; }
 
 /* やりたいことリスト */
 .wish-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
