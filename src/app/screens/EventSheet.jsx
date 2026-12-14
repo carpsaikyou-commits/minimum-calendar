@@ -14,7 +14,7 @@ import { get, post, put, del } from '../lib/api.js';
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // ---------- 入口 ----------
-export function newEvent(pre = {}) {
+export function newEvent(pre = {}, { onSaved } = {}) {
   const date = pre.date || S.ui.selected || todayLocal();
   let start = pre.start, end = pre.end;
   if (!start) {
@@ -36,7 +36,7 @@ export function newEvent(pre = {}) {
     ev.busyGroups = scopeGroup.kind === 'work' && ev.kind !== 'shift' ? [scopeGroup.id] : [];
   }
   if (ev.kind === 'anniv') Object.assign(ev, { allDay: true, cat: 'anniv', rrule: { freq: 'yearly', clamp: true }, notify: pre.notify || [-540, 9540], meta: { annivType: 'birthday', ...(pre.meta || {}) } });
-  openSheet(EventEditor, { initial: ev, isNew: true });
+  openSheet(EventEditor, { initial: ev, isNew: true, onSaved });
 }
 
 // 予定をタップしたら、まず詳細（天気・地図・メモ）を表示する。編集は詳細の「編集」から。
@@ -232,6 +232,7 @@ export function EventEditor(props) {
     const first = isNew && !localStorage.getItem('mc2_first_saved');
     if (first) localStorage.setItem('mc2_first_saved', '1');
     saveEvent(out, { label: first ? 'はじめての予定を登録しました' : isNew ? '予定を登録しました' : '保存しました', chara: first ? CHARA_OK : null });
+    if (props.onSaved) props.onSaved(out);
   }
 
   const remove = async () => {

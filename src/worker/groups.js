@@ -2,6 +2,7 @@
 import { fail, str, uuid, randomHex, sha256hex, encrypt, decrypt } from './util.js';
 import { unshareUserFromGroup } from './events.js';
 import { pruneAfterLeave, pruneGroup } from './shiftshare.js';
+import { countsFor, pruneWishesForGroup } from './wishes.js';
 
 export const GROUP_KINDS = ['couple', 'family', 'friends', 'work', 'other'];
 const ROLES = ['owner', 'editor', 'viewer'];
@@ -26,8 +27,10 @@ export async function listGroups(env, me) {
     `SELECT m.group_id, m.user_id, m.role, m.joined_at, u.name, u.color FROM members m JOIN users u ON u.id = m.user_id
      WHERE m.group_id IN (SELECT value FROM json_each(?)) ORDER BY m.joined_at`
   ).bind(JSON.stringify(groups.map((g) => g.id))).all()).results;
+  const wc = await countsFor(env, groups.map((g) => g.id));
   return groups.map((g) => ({
     id: g.id, name: g.name, kind: g.kind, color: g.color, ownerId: g.owner_id, defaultRole: g.default_role, myRole: g.my_role, createdAt: g.created_at,
+    wishes: wc.get(g.id) || { n: 0, open: 0 },
     members: mem.filter((m) => m.group_id === g.id).map((m) => ({ id: m.user_id, name: m.name, color: m.color, role: m.role, joinedAt: m.joined_at })),
   }));
 }
@@ -82,6 +85,7 @@ export async function deleteGroup(env, me, groupId) {
     env.DB.prepare('UPDATE invites SET revoked_at = ? WHERE group_id = ? AND revoked_at IS NULL').bind(now, groupId),
   ]);
   await pruneGroup(env, groupId, ids);
+  await pruneWishesForGroup(env, groupId);
   await bumpEpoch(env, ids);
 }
 
@@ -103,6 +107,7 @@ export async function removeMember(env, groupId, userId) {
       env.DB.prepare('DELETE FROM invites WHERE group_id = ?').bind(groupId),
       env.DB.prepare('DELETE FROM cal_groups WHERE id = ?').bind(groupId),
     ]);
+    await pruneWishesForGroup(env, groupId);
   } else {
     // 管理者がいなくなる場合は、いちばん古いメンバーに引き継ぐ
     const owners = await env.DB.prepare(`SELECT COUNT(*) AS n FROM members WHERE group_id = ? AND role = 'owner'`).bind(groupId).first();

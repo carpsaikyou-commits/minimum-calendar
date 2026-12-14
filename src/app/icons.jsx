@@ -92,6 +92,10 @@ const P = {
   locate: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22"/>',
   map: '<path d="M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/>',
   thermo: '<path d="M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0z"/><path d="M12 9v6"/>',
+  food: '<path d="M7 3.5v6a2 2 0 0 0 2 2v9M5 3.5v5.5M9 3.5v5.5M16.5 20.5v-17c-2 1-3 3.5-3 6.5v3h3"/>',
+  film: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/>',
+  circle: '<circle cx="12" cy="12" r="8"/>',
+  checkc: '<circle cx="12" cy="12" r="8"/><path d="M8.3 12.3l2.5 2.5 5-5"/>',
   door: '<path d="M14 4.5H7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h7"/><path d="M10 12h10M16.5 8.5L20 12l-3.5 3.5"/>',
 };
 

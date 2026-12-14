@@ -2,7 +2,7 @@
 import { S, saveEvents, deleteEvents, newId, groupById } from '../lib/store.js';
 import { myShiftOn } from '../lib/cal.js';
 import { addDays } from '../../shared/dates.js';
-import { CHARA_OK } from '../ui.jsx';
+import { CHARA_OK, confirmDialog } from '../ui.jsx';
 import { shortDay, hm } from '../lib/cal.js';
 
 // テンプレートの時間の表示（例：9:00〜18:20）
@@ -40,6 +40,33 @@ export function shiftEvent(t, date, existing) {
   };
   if (!ev.allDay && ev.end <= ev.start) ev.endDate = addDays(date, 1);
   return ev;
+}
+
+// シフトが確定した期間（自分で設定する。例：お店から確定版が出た月）
+export const fixedPeriods = () => (Array.isArray(S.settings.shiftFixed) ? S.settings.shiftFixed : []);
+export const isFixed = (d) => fixedPeriods().some((p) => d >= p.from && d <= p.to);
+// 確定した期間を変えるときは、ひと声かける
+export async function confirmFixed(dates) {
+  const n = dates.filter(isFixed).length;
+  if (!n) return true;
+  return confirmDialog({ title: '確定したシフトの期間です', message: `${n > 1 ? `${n}日が` : 'この日は'}「確定」にした期間に入っています。変更してもよいですか？`, ok: '変更する' });
+}
+// よく使うテンプレート（最近120日に使った回数）
+export function tplUsage(today) {
+  const from = addDays(today, -120);
+  const n = new Map();
+  for (const e of Object.values(S.events)) {
+    if (e.kind !== 'shift' || !e.meta || !e.meta.tpl || e.date < from) continue;
+    if (e.owner && S.me && e.owner !== S.me.id && e.owner !== 'local') continue;
+    n.set(e.meta.tpl, (n.get(e.meta.tpl) || 0) + 1);
+  }
+  return n;
+}
+// 並び順：設定で「よく使う順」がオンなら回数の多い順（同じ回数は登録順）
+export function orderedTemplates(list, today) {
+  if (!(S.settings.prefs && S.settings.prefs.tplByUse)) return list;
+  const u = tplUsage(today);
+  return list.map((t, i) => ({ t, i, n: u.get(t.id) || 0 })).sort((a, b) => b.n - a.n || a.i - b.i).map((x) => x.t);
 }
 
 export function applyTemplate(t, dates, opt = {}) {

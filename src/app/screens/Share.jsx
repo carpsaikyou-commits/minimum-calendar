@@ -14,6 +14,7 @@ import { openAuth } from './Auth.jsx';
 import { openShiftShare } from './ShiftShare.jsx';
 import { ruleShares } from '../lib/shiftShare.js';
 import { PollSection, openPollCreate } from './Poll.jsx';
+import { openWishes } from './Wishes.jsx';
 
 const errToast = (e) => toast(e.message || 'エラーが発生しました', { error: true });
 
@@ -55,7 +56,7 @@ export function ShareScreen() {
                 <span class="ibox" style={colorVars(g.color || k.color)}><Icon name={k.icon} size={24} /></span>
                 <span style="flex:1;min-width:0">
                   <div class="t">{g.name}</div>
-                  <div class="s">{k.name}・{g.members.length}人・{g.myRole === 'owner' ? '管理者' : ROLES[g.myRole]?.name}</div>
+                  <div class="s">{k.name}・{g.members.length}人・{g.myRole === 'owner' ? '管理者' : ROLES[g.myRole]?.name}{g.wishes && g.wishes.open ? <span class="wl">・<Icon name="star" size={11} />やりたいこと{g.wishes.open}</span> : null}</div>
                 </span>
                 <span class="avatars">{g.members.slice(0, 4).map((p) => <Avatar p={p} size="sm" />)}</span>
               </button>
@@ -176,6 +177,7 @@ function GroupSheet(props) {
         <button class="btn sm line" onClick={() => { closeSheet(); setUi({ scope: g.id, hideMembers: [], tab: 'calendar' }); }}><Icon name="calendar" size={16} />カレンダー</button>
         <button class="btn sm line" onClick={() => openSheet(AvailSheet, { groupId: g.id })}><Icon name="search" size={16} />空き日</button>
         <button class="btn sm line" onClick={() => openRoster(g)}><Icon name="table" size={16} />シフト表</button>
+        <button class="btn sm line" onClick={() => openWishes(g.id)}><Icon name="star" size={16} />やりたいこと{g.wishes && g.wishes.open ? <span class="cnt num">{g.wishes.open}</span> : null}</button>
       </div>
       <div class="set-h">メンバー（{g.members.length}人）</div>
       <div class="set-group">

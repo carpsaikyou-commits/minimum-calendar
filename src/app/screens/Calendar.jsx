@@ -10,7 +10,7 @@ import { occurrencesIn, byDate, layoutWeek, monthWeeks, inScope, isMine, myShift
 import { addDays, todayLocal, parts, ymd, addMonths, weekStartOf, WD, dow, diffDays, toMin, nowJST, pad } from '../../shared/dates.js';
 import { holidayName } from '../../shared/holidays.js';
 import { newEvent, openEvent, eventMenu } from './EventSheet.jsx';
-import { applyTemplate, removeShift, tplTime } from './shiftOps.js';
+import { applyTemplate, removeShift, tplTime, confirmFixed, orderedTemplates } from './shiftOps.js';
 import { incoming } from '../lib/shiftShare.js';
 import { commonOffWith, meetSlots, minLabel, sharedOwners } from '../lib/meet.js';
 
@@ -441,11 +441,11 @@ export function DayPanel({ date, free }) {
       {showQuick && (
         <HScroll outer="quick-o" class="quick" role="group" aria-label="シフトをワンタップで登録">
           <span class="lb">シフト</span>
-          {tpls.map((t) => {
+          {orderedTemplates(tpls, today).map((t) => {
             const on = shiftOn && shiftOn.meta && shiftOn.meta.tpl === t.id;
             return (
               <button class={'tchip' + (t.isOff ? ' off' : '') + (on ? ' on' : '')} style={colorVars(t.color)}
-                onClick={() => (on ? removeShift(date) : applyTemplate(t, [date]))} aria-pressed={!!on}>
+                onClick={async () => { if (!(await confirmFixed([date]))) return; if (on) removeShift(date); else applyTemplate(t, [date]); }} aria-pressed={!!on}>
                 <span class="s">{t.short || t.name.slice(0, 1)}</span><span class="tt">{t.name}<small>{tplTime(t)}</small></span>
               </button>
             );

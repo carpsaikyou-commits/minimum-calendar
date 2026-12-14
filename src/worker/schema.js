@@ -201,6 +201,34 @@ export const SCHEMA = [
     PRIMARY KEY (event_id, user_id)
   )`,
   `CREATE INDEX IF NOT EXISTS event_rsvp_user ON event_rsvp(user_id)`,
+  // v7：共有グループの「やりたいこと」リスト（画像は1件に1枚、別の表に入れる）
+  `CREATE TABLE IF NOT EXISTS wishes (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    title TEXT NOT NULL,
+    cat TEXT NOT NULL DEFAULT 'other',
+    place TEXT,
+    url TEXT,
+    memo TEXT,
+    has_img INTEGER NOT NULL DEFAULT 0,
+    img_ver INTEGER NOT NULL DEFAULT 0,
+    done_at INTEGER,
+    done_by TEXT,
+    event_id TEXT,
+    event_date TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS wishes_group ON wishes(group_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS wishes_user ON wishes(created_by)`,
+  `CREATE TABLE IF NOT EXISTS wish_images (
+    wish_id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    data BLOB NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS wx_cache (
     key TEXT PRIMARY KEY,
     data TEXT NOT NULL,
@@ -216,7 +244,7 @@ export const ALTERS = [
   'ALTER TABLE users ADD COLUMN recovery_at INTEGER',
 ];
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 let ensured = false;
 export async function ensureSchema(env) {

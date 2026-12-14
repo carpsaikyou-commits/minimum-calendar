@@ -5,6 +5,7 @@ import { loadCircle, visibleEvents, changedEvents, applyOps } from './events.js'
 import * as G from './groups.js';
 import * as P from './polls.js';
 import * as SO from './social.js';
+import * as W from './wishes.js';
 import { availability } from './avail.js';
 import { vapidKeys, subscribe, unsubscribe, sendToUser } from './push.js';
 import { aiProvider, readShift } from './ai.js';
@@ -71,6 +72,19 @@ function cleanSettings(inp, prev) {
   const out = { ...prev };
   for (const k of ['categories', 'templates', 'eventTemplates', 'prefs', 'confirmedMonths', 'labelMap', 'shiftName', 'onboarded']) {
     if (inp[k] !== undefined) out[k] = inp[k];
+  }
+  // 給料見込み（任意）：数値だけを残す
+  if (inp.pay !== undefined) {
+    const p = inp.pay && typeof inp.pay === 'object' ? inp.pay : {};
+    const num = (v, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : 0; };
+    const wages = {};
+    if (p.wages && typeof p.wages === 'object') for (const [k, v] of Object.entries(p.wages).slice(0, 20)) { const n = num(v, 100000); if (n) wages[String(k).slice(0, 40)] = n; }
+    out.pay = { on: !!p.on, wage: num(p.wage, 100000), wages, closeDay: num(p.closeDay, 28), payDay: num(p.payDay, 28), payMonth: p.payMonth ? 1 : 0, night: !!p.night, ot: !!p.ot, trans: num(p.trans, 100000) };
+  }
+  // シフトが確定した期間
+  if (inp.shiftFixed !== undefined) {
+    const list = Array.isArray(inp.shiftFixed) ? inp.shiftFixed : [];
+    out.shiftFixed = list.filter((x) => x && isDate(x.from) && isDate(x.to) && x.from <= x.to).slice(-24).map((x) => ({ from: x.from, to: x.to }));
   }
   const s = JSON.stringify(out);
   if (s.length > 120000) fail(413, '設定が大きすぎます');
@@ -197,6 +211,7 @@ export async function handleApi(request, env, url, ctx) {
     for (const g of groups) await G.removeMember(env, g.group_id, me);
     await P.pruneForUser(env, me);
     await SO.pruneSocialForUser(env, me);
+    await W.pruneWishesForUser(env, me);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM event_shares WHERE event_id IN (SELECT id FROM events WHERE owner_id = ?)').bind(me),
       env.DB.prepare('DELETE FROM events WHERE owner_id = ?').bind(me),
@@ -309,11 +324,28 @@ export async function handleApi(request, env, url, ctx) {
     if (p[3] === 'leave' && method === 'POST') { await G.leaveGroup(env, me, gid); return json({ ok: true }); }
     if (p[3] === 'members' && p[4] && method === 'PATCH') { await G.setMemberRole(env, me, gid, str(p[4], 64), (await readJson(request)).role); return json({ ok: true }); }
     if (p[3] === 'members' && p[4] && method === 'DELETE') { await G.kickMember(env, me, gid, str(p[4], 64)); return json({ ok: true }); }
+    if (p[3] === 'wishes' && !p[4] && method === 'GET') return json(await W.listWishes(env, me, gid));
+    if (p[3] === 'wishes' && !p[4] && method === 'POST') {
+      if (!(await rateLimit(env, 'wish:' + me, 200, 3600))) fail(429, '追加が多すぎます。しばらくお待ちください');
+      return json(await W.createWish(env, me, gid, await readJson(request)), 201);
+    }
     if (p[3] === 'invites' && method === 'GET') return json({ invites: await G.listInvites(env, me, gid, url.origin) });
     if (p[3] === 'invites' && method === 'POST') {
       if (!(await rateLimit(env, 'inv:' + me, 60, 3600))) fail(429, '招待の作成が多すぎます。しばらくお待ちください');
       return json(await G.createInvite(env, me, gid, await readJson(request), url.origin));
     }
+  }
+  // ---------- やりたいこと ----------
+  if (p[1] === 'wishes' && p[2]) {
+    const wid = str(p[2], 64);
+    if (p.length === 3 && method === 'PATCH') return json(await W.updateWish(env, me, wid, await readJson(request)));
+    if (p.length === 3 && method === 'DELETE') { await W.deleteWish(env, me, wid); return json({ ok: true }); }
+    if (p[3] === 'image' && method === 'GET') return W.getImage(env, me, wid);
+    if (p[3] === 'image' && method === 'PUT') {
+      if (!(await rateLimit(env, 'wimg:' + me, 60, 3600))) fail(429, '画像の追加が多すぎます。しばらくお待ちください');
+      return json(await W.putImage(env, me, wid, request));
+    }
+    if (p[3] === 'image' && method === 'DELETE') return json(await W.deleteImage(env, me, wid));
   }
   if (path === '/api/invites/accept' && method === 'POST') {
     const b = await readJson(request);

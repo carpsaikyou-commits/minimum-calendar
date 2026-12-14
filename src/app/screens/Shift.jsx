@@ -6,7 +6,9 @@ import { Sheet, openSheet, closeSheet, Seg, Switch, confirmDialog, HScroll } fro
 import { colorVars, COLOR_KEYS, pal, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, SHIFT_SET_ABCH, DEFAULT_TEMPLATES, normCode, brkLabel } from '../lib/defaults.js';
 import { monthWeeks, myShiftsMap, myShiftOn, shiftMinutes, dayTone, hm, shortDay, isMine, minutesLabel } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, WD } from '../../shared/dates.js';
-import { applyTemplate, removeShifts, shiftEvent, tplTime, workplaces } from './shiftOps.js';
+import { applyTemplate, removeShifts, shiftEvent, tplTime, workplaces, isFixed, fixedPeriods, confirmFixed, orderedTemplates } from './shiftOps.js';
+import { PayLine, openPay, openCopyNext, openFixed } from './ShiftTools.jsx';
+import { payConf } from '../lib/pay.js';
 import { openReader } from './ShiftReader.jsx';
 import { openRoster } from './Share.jsx';
 import { openShiftShare } from './ShiftShare.jsx';
@@ -31,7 +33,17 @@ export function ShiftScreen() {
   const [wpRaw, setWpRaw] = useState(() => localStorage.getItem('mc2_wp') || '');
   const wp = wps.length > 1 && wps.includes(wpRaw) ? wpRaw : '';
   const setWp = (v) => { setWpRaw(v); localStorage.setItem('mc2_wp', v); };
-  const ptpls = wp ? tpls.filter((t) => !(t.loc || '').trim() || t.loc.trim() === wp) : tpls;
+  const ptpls = orderedTemplates(wp ? tpls.filter((t) => !(t.loc || '').trim() || t.loc.trim() === wp) : tpls, today);
+  const [reorder, setReorder] = useState(false);
+  const moveTpl = (id, dir) => {
+    const list = [...tpls];
+    const i = list.findIndex((t) => t.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    updateSettings({ templates: list });
+  };
+  const byUse = !!(S.settings.prefs && S.settings.prefs.tplByUse);
 
   const stats = useMemo(() => {
     let work = 0, off = 0, min = 0;
@@ -43,18 +55,22 @@ export function ShiftScreen() {
   }, [S.rev, cur, wp]);
   // まとめて選ぶ：平日・土日祝・未登録の日
   const monthDays = weeks.flat().filter((d) => d.slice(0, 7) === cur.slice(0, 7));
+  const unfilled = monthDays.filter((d) => !shifts.get(d));
+  const monthFixed = fixedPeriods().some((p) => p.from <= last && p.to >= first);
   const pickBy = (f) => setPicked(monthDays.filter(f));
 
   const tapDay = (d) => {
     if (mode === 'many') setPicked((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d].sort()));
     else setSel(d);
   };
-  const useTpl = (t) => {
+  const useTpl = async (t) => {
     if (mode === 'many') {
       if (!picked.length) { toast('先に日付を選んでください'); return; }
+      if (!(await confirmFixed(picked))) return;
       applyTemplate(t, picked);
       setPicked([]);
     } else {
+      if (!(await confirmFixed([sel]))) return;
       applyTemplate(t, [sel]);
       const next = addDays(sel, 1);
       setSel(next);
@@ -63,9 +79,10 @@ export function ShiftScreen() {
       setTimeout(() => { const el = document.querySelector('.sday.sel'); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 60);
     }
   };
-  const erase = () => {
+  const erase = async () => {
     const ds = mode === 'many' ? picked : [sel];
     if (!ds.some((d) => myShiftOn(d))) { toast('消すシフトがありません'); return; }
+    if (!(await confirmFixed(ds.filter((d) => myShiftOn(d))))) return;
     removeShifts(ds);
     if (mode === 'many') setPicked([]);
   };
@@ -87,7 +104,7 @@ export function ShiftScreen() {
       <div class="card shift-card">
         <div class="cal-head" style="margin-top:-4px">
           <button class="icon-btn" onClick={() => go(-1)} aria-label="前の月"><Icon name="left" /></button>
-          <div class="ym num">{y}年<span>{m}月</span></div>
+          <div class="ym num">{y}年<span>{m}月</span>{monthFixed && <button class="fx-badge" onClick={() => openFixed(cur)} aria-label="確定した期間を見る"><Icon name="lock" size={11} />確定</button>}</div>
           <button class="icon-btn" onClick={() => go(1)} aria-label="次の月"><Icon name="right" /></button>
           <div class="grow" />
           <Seg value={mode} onChange={(v) => { setMode(v); setPicked([]); }} options={[{ v: 'one', l: '1日ずつ' }, { v: 'many', l: 'まとめて' }]} />
@@ -106,7 +123,7 @@ export function ShiftScreen() {
             const [, mm, dd] = parts(d);
             const ev = shifts.get(d);
             const out = mm !== m;
-            const cls = `sday ${dayTone(d)}${out ? ' out' : ''}${d === today ? ' today' : ''}${mode === 'one' && d === sel ? ' sel' : ''}${mode === 'many' && picked.includes(d) ? ' multi' : ''}`;
+            const cls = `sday ${dayTone(d)}${out ? ' out' : ''}${!out && isFixed(d) ? ' fx' : ''}${d === today ? ' today' : ''}${mode === 'one' && d === sel ? ' sel' : ''}${mode === 'many' && picked.includes(d) ? ' multi' : ''}`;
             return (
               <button class={cls} onClick={() => tapDay(d)} aria-label={`${shortDay(d)} ${ev ? ev.title : 'シフトなし'}`} disabled={out}>
                 <span class="n">{dd}</span>
@@ -121,6 +138,13 @@ export function ShiftScreen() {
           <div class="stat"><div class="l">勤務時間</div><div class="v">{Math.round(stats.min / 6) / 10}<small>時間</small></div></div>
         </div>
         <p class="hint" style="margin:8px 2px 0">{wp ? `${wp}の出勤日と勤務時間です。` : ''}勤務時間は休憩を除いた時間です。</p>
+        <PayLine monthKey={cur.slice(0, 7)} />
+        <div class="shift-tools">
+          {unfilled.length > 0 && <button class="chip" onClick={() => { setMode('many'); setPicked(unfilled); }}><Icon name="alert" size={13} />未入力の日 {unfilled.length}日</button>}
+          <button class="chip" onClick={() => openCopyNext(cur)}><Icon name="copy" size={13} />来月にコピー</button>
+          <button class="chip" onClick={() => openFixed(cur)}><Icon name="lock" size={13} />{monthFixed ? '確定した期間' : '確定にする'}</button>
+          {!payConf().on && <button class="chip" onClick={() => openPay(cur.slice(0, 7))}><Icon name="tag" size={13} />給料見込み</button>}
+        </div>
       </div>
       <div class="palette">
         <div class="pl-h">
@@ -146,7 +170,15 @@ export function ShiftScreen() {
         </HScroll>
       </div>
 
-      <div class="sec"><h2>テンプレート</h2><button class="btn xs line" onClick={() => openSheet(TemplateEditor, {})}><Icon name="plus" size={13} />追加</button></div>
+      <div class="sec"><h2>テンプレート</h2>
+        {tpls.length > 1 && <button class={'btn xs' + (reorder ? ' primary' : ' line')} onClick={() => setReorder(!reorder)}>{reorder ? '完了' : '並び替え'}</button>}
+        {!reorder && <button class="btn xs line" onClick={() => openSheet(TemplateEditor, {})}><Icon name="plus" size={13} />追加</button>}
+      </div>
+      {reorder && (
+        <div class="card" style="padding:2px 14px;margin-bottom:10px">
+          <label class="rowi" style="border:0"><span class="grow"><div class="ttl">よく使うものを先頭に表示</div><div class="sub">登録するときのボタンを、最近よく使った順に並べます</div></span><Switch checked={byUse} onChange={(v) => updateSettings({ prefs: { tplByUse: v } })} /></label>
+        </div>
+      )}
       <div class="card" style="padding:4px 14px">
         <div class="rows">
           {(wps.length > 1 ? [...wps, ''] : [null]).map((w) => {
@@ -157,6 +189,17 @@ export function ShiftScreen() {
                 {w !== null && <div class="tpl-wp"><Icon name="briefcase" size={13} />{w || '勤務先なし'}</div>}
                 {list.map((t) => {
                   const gs = (t.share && t.share.vis === 'groups' ? t.share.groups : []).map(groupById).filter(Boolean);
+                  if (reorder) {
+                    const gi = tpls.findIndex((x) => x.id === t.id);
+                    return (
+                      <div class="rowi tpl-row">
+                        <span class={'sw' + (t.isOff ? ' off' : '')} style={colorVars(t.color)}>{t.short || t.name.slice(0, 1)}</span>
+                        <span class="grow"><div class="ttl">{t.name}</div><div class="sub">{tplTime(t)}</div></span>
+                        <button class="icon-btn" onClick={() => moveTpl(t.id, -1)} disabled={gi === 0} aria-label={`${t.name}を上へ`}><Icon name="up" size={18} /></button>
+                        <button class="icon-btn" onClick={() => moveTpl(t.id, 1)} disabled={gi === tpls.length - 1} aria-label={`${t.name}を下へ`}><Icon name="down" size={18} /></button>
+                      </div>
+                    );
+                  }
                   return (
                     <button class="rowi tpl-row" onClick={() => openSheet(TemplateEditor, { tpl: t })}>
                       <span class={'sw' + (t.isOff ? ' off' : '')} style={colorVars(t.color)}>{t.short || t.name.slice(0, 1)}</span>

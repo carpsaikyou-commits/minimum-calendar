@@ -53,11 +53,22 @@ export function SheetHost() {
   return sheets.map((s, i) => <s.C key={s.id} {...s.props} _leaving={s.leaving} _depth={i} />);
 }
 
-export function Sheet({ title, children, footer, full, wide, _leaving, onClose = closeSheet, head, noHead, label }) {
+export function Sheet({ title, children, footer, full, wide, _leaving, _depth, onClose = closeSheet, head, noHead, label }) {
   const ref = useRef();
   const drag = useRef(null);
+  const depth = useRef(_depth);
+  depth.current = _depth;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape' && sheets[sheets.length - 1]) onClose(); };
+    // Esc は、いちばん上のシートだけを閉じる（重なったシートがまとめて閉じないように）
+    const k = (e) => {
+      if (e.key !== 'Escape') return;
+      const live = sheets.filter((x) => !x.leaving);
+      if (!live.length) return;
+      if (depth.current != null && sheets.indexOf(live[live.length - 1]) !== depth.current) return;
+      closeRef.current();
+    };
     document.addEventListener('keydown', k);
     document.documentElement.style.overflow = 'hidden';
     return () => {
