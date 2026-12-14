@@ -621,8 +621,12 @@ export function CodeSetSheet(props) {
   const loc = (wp || '').trim().slice(0, 60);
   const tplsNow = S.settings.templates || [];
   const [rows, setRows] = useState(() => {
-    const used = new Set(tplsNow.map((t) => t.color));
-    const free = COLOR_KEYS.filter((k) => k !== 'gray' && !used.has(k));
+    // 外す予定の見本（使われていない早番・中番など）の色は、空いている色として扱う（A＝黄・B＝緑のように見本と同じ色になる）
+    const rowIds = new Set(props.rowTplIds || []);
+    const names = new Set(groups.map((g) => { const p = SHIFT_SET_ABCH.find((x) => normCode(x.short) === g.key); return p ? p.name : ''; }).filter(Boolean));
+    const leaving = new Set(unusedSamples().filter((t) => !rowIds.has(t.id) && names.has(t.name)).map((t) => t.id));
+    const used = new Set(tplsNow.filter((t) => !leaving.has(t.id)).map((t) => t.color));
+    const freeOne = () => COLOR_KEYS.find((k) => k !== 'gray' && !used.has(k));
     // ほかの記号で使っている休憩時間を最初の値にする（いちばん多いもの）
     const cnt = {};
     tplsNow.filter((t) => !t.allDay && t.brk > 0).forEach((t) => { cnt[t.brk] = (cnt[t.brk] || 0) + 1; });
@@ -631,7 +635,7 @@ export function CodeSetSheet(props) {
       const p = SHIFT_SET_ABCH.find((x) => normCode(x.short) === g.key);
       const fromTable = !!(g.start && g.end);
       const off = g.off || (!fromTable && !!(p && p.isOff));
-      let color = p && !used.has(p.color) ? p.color : free.shift() || (p ? p.color : 'blue');
+      let color = p && !used.has(p.color) ? p.color : freeOne() || (p ? p.color : 'blue');
       if (off && !p) color = 'lightgreen';
       used.add(color);
       const sample = !fromTable && p && !p.allDay;

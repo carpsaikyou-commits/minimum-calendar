@@ -128,6 +128,9 @@ try {
   const tpl = ev.settings.templates;
   ok(['A', 'B', 'C', 'H'].every((c) => tpl.some((t) => t.short === c)), `記号のテンプレートを保存：${tpl.map((t) => t.short).join(' ')}`);
   ok(!tpl.some((t) => ['early', 'middle', 'late'].includes(t.id)) && tpl.some((t) => t.id === 'off'), '使っていない同名の見本だけ外す（「休み」は使ったので残す）');
+  const col = (c) => (tpl.find((t) => t.short === c) || {}).color;
+  ok(col('A') === 'yellow' && col('B') === 'green' && col('C') === 'blue', `外した見本の色を使う：A ${col('A')}・B ${col('B')}・C ${col('C')}・H ${col('H')}`);
+  ok(new Set(tpl.map((t) => t.color)).size === tpl.length, '記号どうしで色が重ならない');
   ok(!JSON.stringify(ev.events).includes('たろう'), '他の人（たろう）の情報は保存しない');
   await page.click('.sheet-f button:has-text("閉じる")');
   await page.waitForTimeout(400);
