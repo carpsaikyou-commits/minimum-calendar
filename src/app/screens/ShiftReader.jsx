@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, saveEvents, updateSettings, setUi, toast, newId } from '../lib/store.js';
 import { post, ApiError } from '../lib/api.js';
-import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE, TimeField, MonthField } from '../ui.jsx';
 import { colorVars, pal, normCode, brkLabel, COLOR_KEYS, SHIFT_SET_ABCH } from '../lib/defaults.js';
 import { myShiftOn, hm, dayTone, monthWeeks, minutesLabel } from '../lib/cal.js';
 import { todayLocal, parts, addMonths, WD, dow, ymd, pad, isTime } from '../../shared/dates.js';
@@ -277,7 +277,7 @@ export function ShiftReader(props) {
           {text == null ? (
             <>
               <div class="row" style="margin-bottom:12px;gap:10px;align-items:flex-end">
-                <label class="field grow" style="margin:0"><span class="lb">何月のシフト？</span><input type="month" class="input" value={ym} onInput={(e) => e.currentTarget.value && setYm(e.currentTarget.value)} /></label>
+                <label class="field grow" style="margin:0"><span class="lb">何月のシフト？</span><MonthField class="input" value={ym} onInput={(e) => e.currentTarget.value && setYm(e.currentTarget.value)} /></label>
                 <label class="field grow" style="margin:0"><span class="lb">表でのあなたの名前</span><input class="input" value={nameHint} placeholder="例：山田" maxLength={30} onInput={(e) => setNameHint(e.currentTarget.value)} /></label>
               </div>
               <WpPick wps={wps} wp={wp} setWp={setWp} />
@@ -295,7 +295,7 @@ export function ShiftReader(props) {
           ) : (
             <>
               <div class="row" style="margin-bottom:12px;gap:10px">
-                <label class="field grow" style="margin:0"><span class="lb">何月のシフト？</span><input type="month" class="input" value={ym} onInput={(e) => e.currentTarget.value && setYm(e.currentTarget.value)} /></label>
+                <label class="field grow" style="margin:0"><span class="lb">何月のシフト？</span><MonthField class="input" value={ym} onInput={(e) => e.currentTarget.value && setYm(e.currentTarget.value)} /></label>
                 <label class="field grow" style="margin:0"><span class="lb">あなたの名前</span><input class="input" value={nameHint} onInput={(e) => setNameHint(e.currentTarget.value)} /></label>
               </div>
               <WpPick wps={wps} wp={wp} setWp={setWp} />
@@ -698,9 +698,9 @@ export function CodeSetSheet(props) {
               </div>
               {r.type === 'work' && (
                 <div class="cs-times">
-                  <input type="time" class="input" value={r.start} onInput={(e) => set(i, { start: e.currentTarget.value })} aria-label={`記号 ${r.key} の開始`} />
+                  <TimeField class="input" value={r.start} onInput={(e) => set(i, { start: e.currentTarget.value })} aria-label={`記号 ${r.key} の開始`} />
                   <span class="muted">〜</span>
-                  <input type="time" class="input" value={r.end} onInput={(e) => set(i, { end: e.currentTarget.value })} aria-label={`記号 ${r.key} の終了`} />
+                  <TimeField class="input" value={r.end} onInput={(e) => set(i, { end: e.currentTarget.value })} aria-label={`記号 ${r.key} の終了`} />
                   <select class="select" value={String(r.brk)} onChange={(e) => set(i, { brk: Number(e.currentTarget.value) })} aria-label={`記号 ${r.key} の休憩`}>
                     {BRK_OPTS.map((m) => <option value={String(m)}>{m ? `休憩${brkLabel(m)}` : '休憩なし'}</option>)}
                   </select>
@@ -822,8 +822,8 @@ function Preview({ rows, setRows, result, person, wp, onBack }) {
                 </select>
                 {x.include && !t.allDay && (
                   <>
-                    <input type="time" class="input" value={x.start || ''} onInput={(e) => isTime(e.currentTarget.value) && upd(i, { start: e.currentTarget.value })} aria-label="開始" />
-                    <input type="time" class="input" value={x.end || ''} onInput={(e) => isTime(e.currentTarget.value) && upd(i, { end: e.currentTarget.value })} aria-label="終了" />
+                    <TimeField class="input" value={x.start || ''} onInput={(e) => isTime(e.currentTarget.value) && upd(i, { start: e.currentTarget.value })} aria-label="開始" />
+                    <TimeField class="input" value={x.end || ''} onInput={(e) => isTime(e.currentTarget.value) && upd(i, { end: e.currentTarget.value })} aria-label="終了" />
                   </>
                 )}
                 {x.include && !t.allDay && t.brk > 0 && <span class="tag">休憩{brkLabel(t.brk)}</span>}

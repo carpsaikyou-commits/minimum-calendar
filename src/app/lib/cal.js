@@ -126,7 +126,8 @@ export function monthWeeks(y, m0, ws = 0) {
 
 // 1週間分の帯（複数日にまたがる予定を横につなげる）
 export function layoutWeek(week, occs, maxLanes, { skip, noMoreLane } = {}) {
-  const ws = week[0], we = week[6];
+  const N = week.length;
+  const ws = week[0], we = week[N - 1];
   const segs = [];
   const seen = new Set();
   for (const o of occs) {
@@ -143,11 +144,11 @@ export function layoutWeek(week, occs, maxLanes, { skip, noMoreLane } = {}) {
   segs.sort((a, b) => (b.span > 1 || b.o.ev.allDay) - (a.span > 1 || a.o.ev.allDay) || b.span - a.span || a.col - b.col || compareOcc(a.o, b.o));
   const lanes = [];
   const placed = [];
-  const hidden = new Array(7).fill(0);
+  const hidden = new Array(N).fill(0);
   for (const sg of segs) {
     let lane = 0;
     for (;; lane++) {
-      if (!lanes[lane]) lanes[lane] = new Array(7).fill(false);
+      if (!lanes[lane]) lanes[lane] = new Array(N).fill(false);
       let free = true;
       for (let c = sg.col; c < sg.col + sg.span; c++) if (lanes[lane][c]) { free = false; break; }
       if (free) break;
@@ -159,7 +160,7 @@ export function layoutWeek(week, occs, maxLanes, { skip, noMoreLane } = {}) {
   // 「ほか◯件」を出す日は、最後のレーンを件数表示に使う（noMoreLane のときは件数だけ返す）
   if (hidden.some((n) => n > 0) && maxLanes > 0 && !noMoreLane) {
     const out = [];
-    const extra = new Array(7).fill(0);
+    const extra = new Array(N).fill(0);
     for (const p of placed) {
       if (p.lane === maxLanes - 1) {
         let clash = false;

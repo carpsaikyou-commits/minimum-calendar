@@ -4,7 +4,7 @@ import qrcode from 'qrcode-generator';
 import { Icon } from '../icons.jsx';
 import { S, setUi, pull, toast, updateSettings, setDayMarks, groupById, peopleMap } from '../lib/store.js';
 import { get, post, patch, del } from '../lib/api.js';
-import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Seg, Switch, Avatar, Chara, CHARA_OK, CHARA_WAVE, copyText } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Seg, Switch, Avatar, Chara, CHARA_OK, CHARA_WAVE, copyText, DateField, TimeField } from '../ui.jsx';
 import { colorVars, GROUP_KINDS, kindOf, ROLES, COLOR_KEYS, pal } from '../lib/defaults.js';
 import { dayLabel, shortDay, dayTone, hm, fmtMin, isMine, monthWeeks, evTitle } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, daysInMonth, WD, dow, pad, diffDays } from '../../shared/dates.js';
@@ -470,9 +470,9 @@ function AvailSheet(props) {
             <Seg block value={period} onChange={setPeriod} options={[{ v: 'm', l: '今月' }, { v: 'next', l: '来月' }, { v: '2m', l: '2か月' }, { v: 'custom', l: '指定' }]} />
             {period === 'custom' && (
               <div class="row" style="margin-top:10px">
-                <input type="date" class="input grow" value={custom.from} min={today} onInput={(e) => setCustom({ ...custom, from: e.currentTarget.value })} aria-label="いつから" />
+                <DateField class="input grow" value={custom.from} min={today} onInput={(e) => setCustom({ ...custom, from: e.currentTarget.value })} aria-label="いつから" />
                 <span class="muted">〜</span>
-                <input type="date" class="input grow" value={custom.to} min={custom.from} onInput={(e) => setCustom({ ...custom, to: e.currentTarget.value })} aria-label="いつまで" />
+                <DateField class="input grow" value={custom.to} min={custom.from} onInput={(e) => setCustom({ ...custom, to: e.currentTarget.value })} aria-label="いつまで" />
               </div>
             )}
             {mode !== 'run' && (
@@ -489,9 +489,9 @@ function AvailSheet(props) {
                   {[['仕事のあと', '18:00', '23:00'], ['昼', '11:00', '15:00'], ['夜', '19:00', '23:59'], ['一日中', '09:00', '22:00']].map(([l, s, e]) => <button class={'chip' + (win.start === s && win.end === e ? ' on' : '')} onClick={() => setWin({ start: s, end: e })}>{l}</button>)}
                 </div>
                 <div class="row" style="margin-top:10px">
-                  <input type="time" class="input grow" value={win.start} onInput={(e) => setWin({ ...win, start: e.currentTarget.value })} aria-label="開始" />
+                  <TimeField class="input grow" value={win.start} onInput={(e) => setWin({ ...win, start: e.currentTarget.value })} aria-label="開始" />
                   <span class="muted">〜</span>
-                  <input type="time" class="input grow" value={win.end} onInput={(e) => setWin({ ...win, end: e.currentTarget.value })} aria-label="終了" />
+                  <TimeField class="input grow" value={win.end} onInput={(e) => setWin({ ...win, end: e.currentTarget.value })} aria-label="終了" />
                 </div>
                 <div class="row" style="margin-top:10px"><span class="small muted grow">最低</span>
                   <Seg value={minH} onChange={setMinH} options={[{ v: 1, l: '1時間' }, { v: 2, l: '2時間' }, { v: 3, l: '3時間' }, { v: 5, l: '5時間' }]} />

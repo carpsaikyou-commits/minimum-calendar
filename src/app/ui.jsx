@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './icons.jsx';
 import { S, emit, runUndo, hideToast } from './lib/store.js';
 import { colorVars } from './lib/defaults.js';
+import { WD, dow, todayLocal } from '../shared/dates.js';
 
 // ---------- シート（重ねて開ける。戻る操作で閉じる） ----------
 let seq = 0;
@@ -71,9 +72,26 @@ export function Sheet({ title, children, footer, full, wide, _leaving, _depth, o
     };
     document.addEventListener('keydown', k);
     document.documentElement.style.overflow = 'hidden';
+    // 読み上げ・キーボード操作：開いたらシートの中へフォーカスを移し、Tab はシートの中だけで回す。閉じたら元の場所へ戻す
+    const prev = document.activeElement;
+    const t = setTimeout(() => { const el = ref.current; if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); }, 30);
+    const trap = (e) => {
+      if (e.key !== 'Tab' || !ref.current) return;
+      const live = sheets.filter((x) => !x.leaving);
+      if (depth.current != null && live.length && sheets.indexOf(live[live.length - 1]) !== depth.current) return;
+      const f = [...ref.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled && x.getClientRects().length);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', trap);
     return () => {
+      clearTimeout(t);
       document.removeEventListener('keydown', k);
+      document.removeEventListener('keydown', trap);
       if (!sheets.filter((s) => !s.leaving).length) document.documentElement.style.overflow = '';
+      if (prev && prev.focus && document.contains(prev)) { try { prev.focus({ preventScroll: true }); } catch {} }
     };
   }, []);
   // つまみを下にスワイプで閉じる（スマホ）
@@ -94,7 +112,7 @@ export function Sheet({ title, children, footer, full, wide, _leaving, _depth, o
   return (
     <>
       <div class={'sheet-back' + (_leaving ? ' leaving' : '')} onClick={onClose} />
-      <div ref={ref} class={'sheet' + (full ? ' full' : '') + (wide ? ' wide' : '') + (_leaving ? ' leaving' : '')} role="dialog" aria-modal="true" aria-label={label || title}>
+      <div ref={ref} class={'sheet' + (full ? ' full' : '') + (wide ? ' wide' : '') + (_leaving ? ' leaving' : '')} role="dialog" aria-modal="true" aria-label={label || title} tabIndex={-1}>
         <div onTouchStart={onTS} onTouchMove={onTM} onTouchEnd={onTE}>
           <div class="grab" />
           {!noHead && (
@@ -214,9 +232,9 @@ export function Switch({ checked, onChange, label }) {
 }
 export function Seg({ value, options, onChange, block }) {
   return (
-    <div class={'seg' + (block ? ' block' : '')} role="tablist">
+    <div class={'seg' + (block ? ' block' : '')} role="radiogroup">
       {options.map((o) => (
-        <button role="tab" aria-selected={value === o.v} class={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>{o.l}</button>
+        <button type="button" role="radio" aria-checked={value === o.v} class={value === o.v ? 'on' : ''} onClick={() => onChange(o.v)}>{o.l}</button>
       ))}
     </div>
   );
@@ -295,3 +313,37 @@ export async function copyText(text) {
   ta.remove();
   return ok;
 }
+
+// ---------- 日付・時刻の入力 ----------
+// 端末の言語が英語でも、画面上は日本語・24時間表記で見せる（選ぶときは端末の標準の選択画面を使う）
+export function jaDate(v, withYear) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return '';
+  const [y, m, d] = v.split('-').map(Number);
+  const showY = withYear || y !== +todayLocal().slice(0, 4);
+  return `${showY ? y + '年' : ''}${m}月${d}日（${WD[dow(v)]}）`;
+}
+const finePointer = () => typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+function PickField({ type, value, show, placeholder, class: cls = '', style, ...rest }) {
+  // パソコンでは欄のどこを押しても選択画面を開く（スマホは標準の動きのまま）
+  const open = (e) => { if (!finePointer()) return; try { e.currentTarget.showPicker(); } catch {} };
+  return (
+    <span class={'dt-field ' + cls + (rest.disabled ? ' disabled' : '')} style={style}>
+      <span class={'dt-show num' + (show ? '' : ' ph')} aria-hidden="true">{show || placeholder}</span>
+      <input type={type} class="dt-native" value={value || ''} onClick={open} {...rest} />
+    </span>
+  );
+}
+export function DateField({ value, placeholder = '日付を選ぶ', ...rest }) {
+  return <PickField type="date" value={value} show={jaDate(value)} placeholder={placeholder} {...rest} />;
+}
+export function TimeField({ value, placeholder = '--:--', ...rest }) {
+  const show = /^\d{1,2}:\d{2}/.test(value || '') ? value.slice(0, 5).replace(/^0(\d):/, '$1:') : '';
+  return <PickField type="time" value={value} show={show} placeholder={placeholder} {...rest} />;
+}
+export function MonthField({ value, placeholder = '月を選ぶ', ...rest }) {
+  const m = /^(\d{4})-(\d{2})$/.exec(value || '');
+  return <PickField type="month" value={value} show={m ? `${m[1]}年${+m[2]}月` : ''} placeholder={placeholder} {...rest} />;
+}
+
+// role="button" の要素を、キーボード（Enter・スペース）でも押せるようにする
+export const kbd = (fn) => ({ tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } } });

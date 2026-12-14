@@ -1,21 +1,21 @@
 // 色・カテゴリ・シフトテンプレートなどの既定値
 export const PALETTE = {
-  blue: { c: '#7FA3CF', bg: '#EBF2FA', ink: '#3D6797', name: 'ブルー' },
+  blue: { c: '#7FA3CF', bg: '#EBF2FA', ink: '#39618E', name: 'ブルー' },
   gray: { c: '#A5A5AE', bg: '#F1F1F4', ink: '#5B5B62', name: 'グレー' },
   pink: { c: '#E49AB0', bg: '#FBEDF2', ink: '#9C4760', name: 'ピンク' },
   orange: { c: '#E8A46C', bg: '#FCEFE4', ink: '#96501F', name: 'オレンジ' },
-  green: { c: '#7DB596', bg: '#E8F3EC', ink: '#3A7555', name: 'グリーン' },
+  green: { c: '#7DB596', bg: '#E8F3EC', ink: '#356C4E', name: 'グリーン' },
   purple: { c: '#A797D6', bg: '#F0EDFA', ink: '#5D4C99', name: 'パープル' },
   rose: { c: '#D98585', bg: '#FBECEC', ink: '#9A4242', name: 'ローズ' },
-  lightgreen: { c: '#A7C97C', bg: '#F0F6E6', ink: '#557A2A', name: 'ライム' },
-  teal: { c: '#6FB3B0', bg: '#E5F3F2', ink: '#2F716E', name: 'ティール' },
-  yellow: { c: '#D9B45A', bg: '#FAF3DF', ink: '#85661A', name: 'イエロー' },
+  lightgreen: { c: '#A7C97C', bg: '#F0F6E6', ink: '#4E7027', name: 'ライム' },
+  teal: { c: '#6FB3B0', bg: '#E5F3F2', ink: '#2C6A67', name: 'ティール' },
+  yellow: { c: '#D9B45A', bg: '#FAF3DF', ink: '#7D6018', name: 'イエロー' },
   navy: { c: '#7E87C4', bg: '#EEF0FA', ink: '#4B5693', name: 'ネイビー' },
   brown: { c: '#B89C83', bg: '#F5EFE9', ink: '#6E5643', name: 'ブラウン' },
 };
 export const COLOR_KEYS = Object.keys(PALETTE);
 export const pal = (k) => PALETTE[k] || PALETTE.gray;
-// シフト記号などに使う淡い色（文字色 ink とのコントラスト 4:1 以上）
+// シフト記号などに使う淡い色（文字色 ink とのコントラスト 4.5:1 以上。WCAG AA）
 const soft = (hex, a = 0.35) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + 255 * (1 - a)).toString(16).padStart(2, '0')).join('');
 const SOFT = {};
 // 月のカレンダーの予定の帯：目にやさしい淡い色（濃い文字で読む）

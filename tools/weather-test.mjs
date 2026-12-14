@@ -71,12 +71,17 @@ console.log('■ 位置情報を許可');
   await page.evaluate(() => document.querySelector('.wx-box').scrollIntoView({ block: 'center' }));
   await shot(page, 'w05-day-open');
   // 週表示
-  await page.click('.cal-head .seg button:has-text("週"), .seg button:has-text("週")').catch(() => {});
+  // スマホは「表示」ボタンのメニューから、PCは切り替えボタンから
+  const setView = async (lb) => {
+    if (await page.isVisible('.view-btn')) { await page.click('.view-btn'); await wait(page, 300); await page.click(`.menu button:has-text("${lb}")`); }
+    else await page.click(`.cal-head .seg button:text-is("${lb}")`);
+  };
+  await setView('週');
   await wait(page, 600);
   const wk = await page.$$('.wv-head .wkwx:not(.empty)');
   ok(wk.length >= 1, `週表示に天気・最高/最低（${wk.length}日）`);
   await shot(page, 'w06-week');
-  await page.click('.seg button:has-text("月")').catch(() => {}); await wait(page, 400);
+  await setView('月'); await wait(page, 400);
 
   // 予定の場所の天気
   await page.click('.fab'); await wait(page, 500);

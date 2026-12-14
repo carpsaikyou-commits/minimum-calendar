@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState, useEffect } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, saveEvent, saveEvents, deleteEvents, newId, myId, peopleMap, toast, updateSettings, categoryOf, groupById } from '../lib/store.js';
-import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Seg, CHARA_OK, HScroll } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Seg, CHARA_OK, HScroll, DateField, TimeField } from '../ui.jsx';
 import { colorVars, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, notifyLabel, REPEATS, repeatId, ANNIV_TYPES, annivType, pal, brkLabel } from '../lib/defaults.js';
 import { isMine, timeRange, dayLabel, shortDay, hm, ownerOf, nextAnniv, shiftMinutes, minutesLabel, evTitle, shiftAlias, shiftCode } from '../lib/cal.js';
 import { addDays, todayLocal, toMin, fromMin, diffDays, parts, isDate } from '../../shared/dates.js';
@@ -23,18 +23,13 @@ export function newEvent(pre = {}, { onSaved } = {}) {
     start = `${pad2(h)}:00`;
     end = `${pad2(Math.min(h + 1, 23))}:${h + 1 > 23 ? '59' : '00'}`;
   }
-  const scopeGroup = groupById(S.ui.scope);
   const ev = {
     id: newId(), kind: pre.kind || 'event', title: '', date, endDate: date, allDay: !!pre.allDay, start, end,
     cat: pre.cat || S.settings.prefs.lastCat || 'private', loc: '', memo: '', rrule: null, exdates: [],
     vis: 'private', groups: [], busyGroups: [], members: [], detail: 'full', notify: [...(S.settings.prefs.defaultNotify || [])], meta: {}, src: 'app',
     ...pre,
   };
-  if (!pre.vis && scopeGroup) {
-    ev.vis = 'groups';
-    ev.groups = [scopeGroup.id];
-    ev.busyGroups = scopeGroup.kind === 'work' && ev.kind !== 'shift' ? [scopeGroup.id] : [];
-  }
+  // 新しい予定は、本人が選ぶまで共有しない（グループのカレンダーを表示中でも「自分だけ」から始める）
   if (ev.kind === 'anniv') Object.assign(ev, { allDay: true, cat: 'anniv', rrule: { freq: 'yearly', clamp: true }, notify: pre.notify || [-540, 9540], meta: { annivType: 'birthday', ...(pre.meta || {}) } });
   openSheet(EventEditor, { initial: ev, isNew: true, onSaved });
 }
@@ -306,14 +301,14 @@ export function EventEditor(props) {
       <div class="row" style="margin-bottom:10px">
         <label class="grow" style="min-width:0">
           <span class="sr">{showEnd ? '開始日' : '日付'}</span>
-          <input type="date" class="input" value={ev.date} onInput={(e) => setDate(e.currentTarget.value)} aria-label={showEnd ? '開始日' : '日付'} />
+          <DateField class="input" value={ev.date} onInput={(e) => setDate(e.currentTarget.value)} aria-label={showEnd ? '開始日' : '日付'} />
         </label>
         {showEnd && (
           <>
             <span class="muted">〜</span>
             <label class="grow" style="min-width:0">
               <span class="sr">終了日</span>
-              <input type="date" class="input" value={ev.endDate || ev.date} min={ev.date} onInput={(e) => setEndDate(e.currentTarget.value)} aria-label="終了日" />
+              <DateField class="input" value={ev.endDate || ev.date} min={ev.date} onInput={(e) => setEndDate(e.currentTarget.value)} aria-label="終了日" />
             </label>
           </>
         )}
@@ -328,9 +323,9 @@ export function EventEditor(props) {
         <div class="row" style="margin-bottom:10px">
           {!ev.allDay ? (
             <>
-              <input type="time" class="input grow" style="min-width:0" value={ev.start} step="300" onInput={(e) => setStart(e.currentTarget.value)} aria-label="開始時刻" />
+              <TimeField class="input grow" style="min-width:0" value={ev.start} step="300" onInput={(e) => setStart(e.currentTarget.value)} aria-label="開始時刻" />
               <span class="muted">〜</span>
-              <input type="time" class="input grow" style="min-width:0" value={ev.end} step="300" onInput={(e) => set({ end: e.currentTarget.value })} aria-label="終了時刻" />
+              <TimeField class="input grow" style="min-width:0" value={ev.end} step="300" onInput={(e) => set({ end: e.currentTarget.value })} aria-label="終了時刻" />
             </>
           ) : <span class="grow small muted" style="padding-left:4px">{span > 0 ? `${span + 1}日間` : ''}</span>}
           {canAllDay && <label class="row" style="gap:8px;font-size:.88rem;font-weight:700;color:var(--ink2);flex:none">終日<Switch checked={ev.allDay} onChange={(v) => set({ allDay: v })} label="終日" /></label>}
@@ -358,6 +353,10 @@ export function EventEditor(props) {
         <div class="field">
           <span class="lb"><Icon name="users" size={15} />だれと共有する？</span>
           <Seg block value={ev.vis} onChange={(v) => set({ vis: v })} options={[{ v: 'private', l: '自分だけ' }, { v: 'groups', l: 'グループ' }, { v: 'members', l: 'メンバー' }]} />
+          {ev.vis === 'private' && isNew && groupById(S.ui.scope) && (() => {
+            const sg = groupById(S.ui.scope);
+            return <button type="button" class="btn sm line" style="margin-top:8px" onClick={() => set({ vis: 'groups', groups: [sg.id], busyGroups: sg.kind === 'work' && ev.kind !== 'shift' ? [sg.id] : [] })}><Icon name="users" size={15} />表示中の「{sg.name}」と共有する</button>;
+          })()}
           {ev.vis === 'groups' && (
             myGroups.length ? (
               <div style="margin-top:10px">
@@ -440,7 +439,7 @@ export function EventEditor(props) {
                 }}>
                   {REPEATS.map((r) => <option value={r.id}>{r.l}</option>)}
                 </select>
-                {ev.rrule && <input type="date" class="input grow" value={ev.rrule.until || ''} min={ev.date} onInput={(e) => set({ rrule: { ...ev.rrule, until: e.currentTarget.value || undefined } })} aria-label="繰り返しの終了日" />}
+                {ev.rrule && <DateField class="input grow" value={ev.rrule.until || ''} min={ev.date} onInput={(e) => set({ rrule: { ...ev.rrule, until: e.currentTarget.value || undefined } })} aria-label="繰り返しの終了日" />}
               </div>
               {ev.rrule && <div class="hint">{ev.rrule.until ? `${dayLabel(ev.rrule.until)}まで` : '終了日を入れないと、ずっと繰り返します'}</div>}
             </div>

@@ -29,7 +29,7 @@ function SettingsSheet(props) {
   const me = S.me;
   const setPref = (k, v) => {
     updateSettings({ prefs: { [k]: v } });
-    if (k === 'textSize') document.documentElement.classList.toggle('large', v === 'large');
+    if (k === 'textSize') { document.documentElement.classList.toggle('large', v === 'large'); document.documentElement.classList.toggle('xl', v === 'xl'); }
   };
   const annivCount = Object.values(S.events).filter((e) => e.kind === 'anniv' && isMine(e)).length;
   return (
@@ -87,7 +87,7 @@ function SettingsSheet(props) {
       <div class="set-group">
         <div class="set-row"><span class="grow"><div class="t">週のはじまり</div></span><Seg value={p.weekStart || 0} onChange={(v) => setPref('weekStart', v)} options={[{ v: 0, l: '日曜' }, { v: 1, l: '月曜' }]} /></div>
         <div class="set-row"><span class="grow"><div class="t">最初に開く画面</div></span><Seg value={p.startTab || 'calendar'} onChange={(v) => setPref('startTab', v)} options={[{ v: 'calendar', l: 'カレンダー' }, { v: 'agenda', l: '予定' }, { v: 'shift', l: 'シフト' }]} /></div>
-        <div class="set-row"><span class="grow"><div class="t">文字の大きさ</div></span><Seg value={p.textSize || 'normal'} onChange={(v) => setPref('textSize', v)} options={[{ v: 'normal', l: '標準' }, { v: 'large', l: '大きめ' }]} /></div>
+        <div class="set-row"><span class="grow"><div class="t">文字の大きさ</div></span><Seg value={p.textSize || 'normal'} onChange={(v) => setPref('textSize', v)} options={[{ v: 'normal', l: '標準' }, { v: 'large', l: '大きめ' }, { v: 'xl', l: '特大' }]} /></div>
         <label class="set-row"><span class="grow"><div class="t">カレンダーにシフトのボタンを出す</div><div class="s">日付を選んで、テンプレートをワンタップで登録</div></span><Switch checked={p.quickShift !== false} onChange={(v) => setPref('quickShift', v)} /></label>
       </div>
 
@@ -97,7 +97,7 @@ function SettingsSheet(props) {
         <button class="set-row" onClick={() => openSheet(AnnivSheet, {})}><span class="ibox sm" style={colorVars('rose')}><Icon name="gift" size={17} /></span><span class="grow"><div class="t">誕生日・記念日</div><div class="s">{annivCount}件</div></span><Icon name="right" size={18} class="muted" /></button>
         <button class="set-row" onClick={openRegion}><span class="ibox sm"><Icon name="wpartly" size={17} /></span><span class="grow"><div class="t">天気</div><div class="s">{p.weather === false ? 'オフ' : W.region ? `${W.region.name}（${W.region.mode === 'gps' ? '現在地' : '手動'}）` : '地域が未設定'}</div></span><Icon name="right" size={18} class="muted" /></button>
         <button class="set-row" onClick={() => openSheet(NotifySheet, {})}><span class="ibox sm"><Icon name="bell" size={17} /></span><span class="grow"><div class="t">通知</div><div class="s">{pushState().label}</div></span><Icon name="right" size={18} class="muted" /></button>
-        <button class="set-row" onClick={() => openSheet(ExternalSheet, {})}><span class="ibox sm"><Icon name="link" size={17} /></span><span class="grow"><div class="t">ほかのカレンダーと連携</div><div class="s">Apple・Googleカレンダー・.icsファイル</div></span><Icon name="right" size={18} class="muted" /></button>
+        <button class="set-row" onClick={() => openSheet(ExternalSheet, {})}><span class="ibox sm"><Icon name="link" size={17} /></span><span class="grow"><div class="t">ほかのカレンダーと連携</div><div class="s">Apple・Googleカレンダー・カレンダーファイル</div></span><Icon name="right" size={18} class="muted" /></button>
       </div>
 
       {me && (
@@ -520,7 +520,7 @@ function ExternalSheet(props) {
         </div>
       ) : <p class="hint">ログインすると使えます。</p>}
 
-      <div class="set-h" style="margin-top:20px">ほかのカレンダーの予定を取り込む（iCal URL）</div>
+      <div class="set-h" style="margin-top:20px">ほかのカレンダーの予定を取り込む（URLで読み込み）</div>
       {me ? (
         <div class="set-group" style="padding:12px 14px">
           <div class="row"><input class="input grow" type="url" inputmode="url" placeholder="https://… または webcal://…" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /><button class="btn" onClick={addSub} disabled={busy || !url.trim()}>追加</button></div>
@@ -550,9 +550,9 @@ function ExternalSheet(props) {
         </>
       )}
 
-      <div class="set-h" style="margin-top:20px">ファイル（.ics）</div>
+      <div class="set-h" style="margin-top:20px">カレンダーファイル（.ics）</div>
       <div class="set-group">
-        <label class="set-row" style="position:relative;cursor:pointer"><span class="ibox sm"><Icon name="upload" size={17} /></span><span class="grow"><div class="t">.icsファイルを読み込む</div><div class="s">同じ予定を読み込んでも重複しません</div></span>
+        <label class="set-row" style="position:relative;cursor:pointer"><span class="ibox sm"><Icon name="upload" size={17} /></span><span class="grow"><div class="t">.icsファイルを読み込む</div><div class="s">ほかのカレンダーアプリから書き出したファイルです。同じ予定を読み込んでも重複しません</div></span>
           <input type="file" accept=".ics,text/calendar" style="position:absolute;inset:0;opacity:0" onChange={(e) => e.currentTarget.files[0] && importFile(e.currentTarget.files[0])} /></label>
         <button class="set-row" onClick={exportFile}><span class="ibox sm"><Icon name="download" size={17} /></span><span class="grow"><div class="t">.icsファイルに書き出す</div><div class="s">自分の予定をすべて書き出します</div></span></button>
       </div>

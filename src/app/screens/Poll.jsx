@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, pull, toast, groupById, peopleMap } from '../lib/store.js';
 import { get, post, put, patch, del } from '../lib/api.js';
-import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Chara, CHARA_OK, CHARA_WAVE, copyText } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Chara, CHARA_OK, CHARA_WAVE, copyText, DateField, TimeField } from '../ui.jsx';
 import { colorVars, kindOf } from '../lib/defaults.js';
 import { dayTone } from '../lib/cal.js';
 import { todayLocal, addDays, parts, WD, dow, isDate, isTime } from '../../shared/dates.js';
@@ -115,13 +115,13 @@ function PollCreateSheet(props) {
           </div>
         )}
         <div class="poll-add">
-          <input type="date" class="input" value={nd.date} min={today} onInput={(e) => setNd({ ...nd, date: e.currentTarget.value })} aria-label="候補の日付" />
+          <DateField class="input" value={nd.date} min={today} onInput={(e) => setNd({ ...nd, date: e.currentTarget.value })} aria-label="候補の日付" />
           <label class="row small" style="gap:8px"><Switch checked={nd.timed} onChange={(v) => setNd({ ...nd, timed: v })} label="時間を決める" /><span>時間を決める</span></label>
           {nd.timed && (
             <div class="row">
-              <input type="time" class="input grow" value={nd.start} onInput={(e) => setNd({ ...nd, start: e.currentTarget.value })} aria-label="開始" />
+              <TimeField class="input grow" value={nd.start} onInput={(e) => setNd({ ...nd, start: e.currentTarget.value })} aria-label="開始" />
               <span class="muted">〜</span>
-              <input type="time" class="input grow" value={nd.end} onInput={(e) => setNd({ ...nd, end: e.currentTarget.value })} aria-label="終了" />
+              <TimeField class="input grow" value={nd.end} onInput={(e) => setNd({ ...nd, end: e.currentTarget.value })} aria-label="終了" />
             </div>
           )}
           <button class="btn line block" onClick={add}><Icon name="plus" size={16} />候補に追加</button>

@@ -137,7 +137,7 @@ export function AgendaScreen() {
     <div>
       <div class="agenda-hero">
         <div class="grow" style="flex:1">
-          <div class="kicker">TODAY</div>
+          <div class="kicker">今日</div>
           <div class="d num">{tm}月{td}日（{WD[dow(today)]}）</div>
         </div>
       </div>
@@ -158,7 +158,7 @@ export function AgendaScreen() {
         <div class="agenda-grid">
           <div>
             <div class="card">
-              <div class="card-h"><h3>今日の予定</h3><button class="btn xs line" onClick={() => newEvent({ date: today })}><Icon name="plus" size={13} />追加</button></div>
+              <div class="card-h"><h3>今日の予定</h3></div>
               {todayList.length ? <div class="evlist">{todayList.map((o) => <EvRow o={o} date={today} people={people} />)}</div> : <p class="muted small" style="margin:0 2px">{mt.shift ? '勤務のほかの予定はありません' : '今日の予定はありません'}</p>}
             </div>
             <div class="card">

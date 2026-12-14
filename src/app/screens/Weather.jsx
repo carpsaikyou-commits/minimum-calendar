@@ -159,7 +159,7 @@ export function WxAttr() { return wxEnabled() && W.region ? <Attr /> : null; }
 
 // 天気を表示する場所には必ず出典（Open-Meteo）のリンクを置く
 export function Attr() {
-  return <a class="wx-attr" href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>;
+  return <a class="wx-attr" href="https://open-meteo.com/" target="_blank" rel="noopener">天気データ提供：Open-Meteo.com</a>;
 }
 
 // 予定タブ：今日の天気（現在の天気・気温・最高/最低・降水確率）
@@ -357,7 +357,7 @@ export function EventWeather({ ev, date, editable }) {
         </div>
       )}
       <StaleNote cell={cell} k={k} />
-      <div class="row" style="gap:12px;margin-top:4px;flex-wrap:wrap">{change}<span class="wx-src-mini">{fetchedLabel(cell)} 更新・<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a>（参考値）</span></div>
+      <div class="row" style="gap:12px;margin-top:4px;flex-wrap:wrap">{change}<span class="wx-src-mini">{fetchedLabel(cell)} 更新・<a href="https://open-meteo.com/" target="_blank" rel="noopener">天気データ提供：Open-Meteo.com</a>（参考値）</span></div>
     </div>
   );
 }

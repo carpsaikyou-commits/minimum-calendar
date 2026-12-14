@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, updateSettings, saveEvents, newId, toast } from '../lib/store.js';
-import { Sheet, openSheet, closeSheet, Seg, Switch, Field, confirmDialog } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Switch, Field, confirmDialog, DateField } from '../ui.jsx';
 import { myShiftsMap, shortDay } from '../lib/cal.js';
 import { colorVars } from '../lib/defaults.js';
 import { addDays, todayLocal, parts, ymd, addMonths, daysInMonth, diffDays, dow, WD } from '../../shared/dates.js';
@@ -194,8 +194,8 @@ function FixedSheet(props) {
     <Sheet {...props} title="シフトが確定した期間">
       <p class="hint" style="margin:0 2px 12px">お店や会社から確定したシフトが出たら、その期間を「確定」にしておけます。確定した期間のシフトを変えるときは、確認が出ます。</p>
       <div class="row" style="gap:10px;flex-wrap:wrap">
-        <label class="field" style="flex:1;min-width:140px"><span class="lb">開始日</span><input class="input" type="date" value={from} onInput={(e) => setFrom(e.currentTarget.value)} /></label>
-        <label class="field" style="flex:1;min-width:140px"><span class="lb">終了日</span><input class="input" type="date" value={to} min={from} onInput={(e) => setTo(e.currentTarget.value)} /></label>
+        <label class="field" style="flex:1;min-width:140px"><span class="lb">開始日</span><DateField class="input" value={from} onInput={(e) => setFrom(e.currentTarget.value)} /></label>
+        <label class="field" style="flex:1;min-width:140px"><span class="lb">終了日</span><DateField class="input" value={to} min={from} onInput={(e) => setTo(e.currentTarget.value)} /></label>
       </div>
       <button class="btn primary block" onClick={add}><Icon name="lock" size={17} />この期間を確定にする</button>
       <div class="set-h" style="margin-top:18px">確定した期間</div>

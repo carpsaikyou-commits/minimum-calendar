@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, setUi, updateSettings, saveEvents, newId, groupById, toast } from '../lib/store.js';
-import { Sheet, openSheet, closeSheet, Seg, Switch, confirmDialog, HScroll } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Switch, confirmDialog, HScroll, TimeField } from '../ui.jsx';
 import { colorVars, COLOR_KEYS, pal, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, SHIFT_SET_ABCH, DEFAULT_TEMPLATES, normCode, brkLabel } from '../lib/defaults.js';
 import { monthWeeks, myShiftsMap, myShiftOn, shiftMinutes, dayTone, hm, shortDay, isMine, minutesLabel } from '../lib/cal.js';
 import { addDays, todayLocal, parts, ymd, addMonths, WD } from '../../shared/dates.js';
@@ -346,9 +346,9 @@ export function TemplateEditor(props) {
       {!t.allDay && (
         <>
           <div class="row tpl-time">
-            <label class="field grow"><span class="lb">勤務開始</span><input type="time" class="input" value={t.start} onInput={(e) => set({ start: e.currentTarget.value })} /></label>
+            <label class="field grow"><span class="lb">勤務開始</span><TimeField class="input" value={t.start} onInput={(e) => set({ start: e.currentTarget.value })} /></label>
             <span class="muted" style="padding-bottom:12px">〜</span>
-            <label class="field grow"><span class="lb">勤務終了</span><input type="time" class="input" value={t.end} onInput={(e) => set({ end: e.currentTarget.value })} /></label>
+            <label class="field grow"><span class="lb">勤務終了</span><TimeField class="input" value={t.end} onInput={(e) => set({ end: e.currentTarget.value })} /></label>
           </div>
           <label class="field"><span class="lb">休憩時間</span>
             <select class="select" value={String(t.brk || 0)} onChange={(e) => set({ brk: Number(e.currentTarget.value) })}>
@@ -413,8 +413,8 @@ export function ShiftSetSheet(props) {
   const [loc, setLoc] = useState(props.loc != null ? props.loc : wps.length === 1 ? wps[0] : '');
   const [brk, setBrk] = useState(0);
   const samples = sampleTemplates();
-  // 見本がまだ一度も使われていなければ、最初から「外す」にしておく（似た名前が2つ並ばないように）
-  const [dropSamples, setDropSamples] = useState(() => samples.length > 0 && unusedSamples(samples).length === samples.length);
+  // 今あるシフトは勝手に消さない（見本を外すかどうかは本人が選ぶ。最初はオフ）
+  const [dropSamples, setDropSamples] = useState(false);
   const exists = (x) => (S.settings.templates || []).some((t) => normCode(t.short || t.name.slice(0, 1)) === normCode(x.short) && (t.loc || '').trim() === loc.trim());
   const list = SHIFT_SET_ABCH.map((x) => ({ ...x, brk: x.allDay ? 0 : brk, skip: exists(x) }));
   const n = list.filter((x) => !x.skip).length;

@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, setUi, toast, myId } from '../lib/store.js';
-import { Sheet, openSheet, closeSheet, Seg, Switch, Avatar, confirmDialog } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Switch, Avatar, confirmDialog, DateField } from '../ui.jsx';
 import { colorVars } from '../lib/defaults.js';
 import { isMine } from '../lib/cal.js';
 import { todayLocal, parts } from '../../shared/dates.js';
@@ -189,8 +189,8 @@ function ShiftShareSheet(props) {
               : [{ v: 'month', l: `${mLabel}分` }, { v: 'range', l: '期間を指定' }, { v: 'all', l: '登録済みのすべて' }]} />
             {period === 'range' && (
               <div class="row" style="margin-top:8px">
-                <input type="date" class="input grow" value={range.from} onInput={(e) => setRange({ ...range, from: e.currentTarget.value })} aria-label="開始日" />
-                {!auto && <><span class="muted">〜</span><input type="date" class="input grow" value={range.to} onInput={(e) => setRange({ ...range, to: e.currentTarget.value })} aria-label="終了日" /></>}
+                <DateField class="input grow" value={range.from} onInput={(e) => setRange({ ...range, from: e.currentTarget.value })} aria-label="開始日" />
+                {!auto && <><span class="muted">〜</span><DateField class="input grow" value={range.to} onInput={(e) => setRange({ ...range, to: e.currentTarget.value })} aria-label="終了日" /></>}
                 {auto && <span class="muted small">から</span>}
               </div>
             )}

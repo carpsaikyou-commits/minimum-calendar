@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, saveEvents, newId, toast, setUi } from '../lib/store.js';
 import { post, ApiError } from '../lib/api.js';
-import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE, DateField, TimeField } from '../ui.jsx';
 import { colorVars } from '../lib/defaults.js';
 import { isMine, dayTone } from '../lib/cal.js';
 import { todayLocal, isDate, isTime, parts, WD, dow } from '../../shared/dates.js';
@@ -247,8 +247,8 @@ function ReviewRow({ r, set }) {
       {r.include && (
         <div class="er-body">
           <div class="row">
-            <input type="date" class={'input grow' + (!isDate(r.date) ? ' miss' : uns('date') || uns('year') ? ' unsure' : '')} value={r.date || ''} aria-label="日付" onInput={(e) => set({ date: e.currentTarget.value, endDate: r.endDate && r.endDate > e.currentTarget.value ? r.endDate : e.currentTarget.value })} />
-            {r.endDate && r.date && r.endDate !== r.date && <><span class="muted">〜</span><input type="date" class="input grow" value={r.endDate} min={r.date} aria-label="終了日" onInput={(e) => set({ endDate: e.currentTarget.value })} /></>}
+            <DateField class={'input grow' + (!isDate(r.date) ? ' miss' : uns('date') || uns('year') ? ' unsure' : '')} value={r.date || ''} aria-label="日付" onInput={(e) => set({ date: e.currentTarget.value, endDate: r.endDate && r.endDate > e.currentTarget.value ? r.endDate : e.currentTarget.value })} />
+            {r.endDate && r.date && r.endDate !== r.date && <><span class="muted">〜</span><DateField class="input grow" value={r.endDate} min={r.date} aria-label="終了日" onInput={(e) => set({ endDate: e.currentTarget.value })} /></>}
           </div>
           {!isDate(r.date) && <div class="er-miss"><Icon name="alert" size={14} />日付が分かりませんでした。入力してください</div>}
           {isDate(r.date) && uns('year') && <div class="er-note">年は書かれていなかったため、{parts(r.date)[0]}年にしています。違う場合は直してください</div>}
@@ -257,9 +257,9 @@ function ReviewRow({ r, set }) {
           <div style="margin-top:8px"><Seg value={r.timeMode} onChange={(v) => set({ timeMode: v })} options={[{ v: 'allday', l: '終日' }, { v: 'time', l: '時刻あり' }]} /></div>
           {r.timeMode === 'time' && (
             <div class="row" style="margin-top:8px">
-                <input type="time" class={'input grow' + (!isTime(r.start) ? ' miss' : uns('start') ? ' unsure' : '')} value={r.start || ''} aria-label="開始時刻" onInput={(e) => set({ start: e.currentTarget.value })} />
+                <TimeField class={'input grow' + (!isTime(r.start) ? ' miss' : uns('start') ? ' unsure' : '')} value={r.start || ''} aria-label="開始時刻" onInput={(e) => set({ start: e.currentTarget.value })} />
                 <span class="muted">〜</span>
-                <input type="time" class={'input grow' + (uns('end') ? ' unsure' : '')} value={r.end || ''} aria-label="終了時刻" onInput={(e) => set({ end: e.currentTarget.value })} />
+                <TimeField class={'input grow' + (uns('end') ? ' unsure' : '')} value={r.end || ''} aria-label="終了時刻" onInput={(e) => set({ end: e.currentTarget.value })} />
             </div>
           )}
           {r.timeMode === 'time' && isTime(r.start) && !isTime(r.end) && <div class="er-note">終了時刻は書かれていなかったため、空欄なら1時間の予定にします</div>}

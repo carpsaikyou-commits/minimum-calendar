@@ -35,7 +35,7 @@ export const S = {
   config: { ai: null, google: false },
   ui: {
     tab: savedUi.tab || null,
-    view: savedUi.view === 'week' ? 'week' : 'month',
+    view: ['week', '3day', 'day', 'list'].includes(savedUi.view) ? savedUi.view : 'month',
     selected: todayLocal(),
     cursor: todayLocal(),
     scope: savedUi.scope || 'all', // all | mine | <groupId>
