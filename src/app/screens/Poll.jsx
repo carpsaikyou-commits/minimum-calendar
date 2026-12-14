@@ -155,6 +155,7 @@ function PollSheet(props) {
   const [comment, setComment] = useState(null);
   const [pc, setPc] = useState(null);
   const seq = useRef(0);
+  const sendQ = useRef(Promise.resolve());
   const people = peopleMap();
   const load = async () => {
     try { setD(await get(`/api/polls/${props.pollId}`)); } catch (e) { setErr(e.message); }
@@ -179,11 +180,14 @@ function PollSheet(props) {
     const n = ++seq.current;
     // 押した瞬間に表示を変える（通信は後ろで行う）
     setD({ ...d, voters: mine ? d.voters.map((x) => (x.isMe ? { ...x, answers: next } : x)) : [...d.voters, { id: 'u:' + S.me.id, kind: 'user', isMe: true, name: S.me.name, color: S.me.color, answers: next }] });
-    try {
-      const r = await put(`/api/polls/${d.id}/answer`, { answers: next, comment: comment ?? (mine && mine.comment) ?? '' });
-      if (n === seq.current) setD(r);
-      if (n === seq.current) pull();
-    } catch (e) { errToast(e); load(); }
+    // 続けて押したときに通信の順番が入れ替わらないよう、1つずつ順番に送る
+    const body = { answers: next, comment: comment ?? (mine && mine.comment) ?? '' };
+    sendQ.current = sendQ.current.then(async () => {
+      try {
+        const r = await put(`/api/polls/${d.id}/answer`, body);
+        if (n === seq.current) { setD(r); pull(); }
+      } catch (e) { errToast(e); load(); }
+    });
   };
   const saveComment = async () => {
     try { setD(await put(`/api/polls/${d.id}/answer`, { answers: myAns, comment: comment || '' })); setComment(null); toast('ひとことを保存しました'); } catch (e) { errToast(e); }

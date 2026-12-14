@@ -570,6 +570,7 @@ function Social({ ev }) {
   const [err, setErr] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [rq] = useState(() => ({ p: Promise.resolve(), seq: 0 }));
   useEffect(() => {
     let alive = true;
     get(`/api/events/${ev.id}/social`).then((r) => alive && setD(r)).catch((e) => alive && setErr(e.status === 0 ? 'オフラインのため、出欠とコメントを読み込めません' : e.status === 404 ? '' : e.message));
@@ -577,7 +578,15 @@ function Social({ ev }) {
   }, [ev.id]);
   if (err) return <p class="hint" style="margin:12px 4px 0">{err}</p>;
   if (!d) return null;
-  const rsvp = async (v) => { try { setD(await put(`/api/events/${ev.id}/rsvp`, { status: d.mine === v ? null : v })); } catch (e) { toast(e.message, { error: true }); } };
+  // 出欠：押した瞬間に表示を変え、通信は1つずつ順番に送る（続けて押しても最後の選択が残る）
+  const rsvp = (v) => {
+    const st = d.mine === v ? null : v;
+    setD({ ...d, mine: st });
+    const n = ++rq.seq;
+    rq.p = rq.p.then(async () => {
+      try { const r = await put(`/api/events/${ev.id}/rsvp`, { status: st }); if (n === rq.seq) setD(r); } catch (e) { toast(e.message, { error: true }); }
+    });
+  };
   const send = async () => {
     if (!text.trim()) return;
     setBusy(true);

@@ -191,7 +191,11 @@ function handleUrl(href) {
   }
   if (d && isDate(d)) {
     setUi({ tab: 'calendar', selected: d, cursor: d });
-    if (e && S.events[e]) setTimeout(() => openEvent(S.events[e], d), 120);
+    // 通知から開いたときは、同期が終わるまで少し待ってから予定を開く（最大10秒）
+    if (e) {
+      const tryOpen = (n) => { if (S.events[e]) openEvent(S.events[e], d); else if (n > 0) setTimeout(() => tryOpen(n - 1), 500); };
+      setTimeout(() => tryOpen(20), 120);
+    }
     return true;
   }
   return false;
