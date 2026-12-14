@@ -3,8 +3,8 @@ import { useMemo, useRef, useState, useEffect } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, saveEvent, saveEvents, deleteEvents, newId, myId, peopleMap, toast, updateSettings, categoryOf, groupById } from '../lib/store.js';
 import { Sheet, openSheet, closeSheet, openMenu, confirmDialog, Switch, Avatar, Seg, CHARA_OK, HScroll } from '../ui.jsx';
-import { colorVars, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, notifyLabel, REPEATS, repeatId, ANNIV_TYPES, annivType, pal } from '../lib/defaults.js';
-import { isMine, timeRange, dayLabel, hm, ownerOf, nextAnniv } from '../lib/cal.js';
+import { colorVars, kindOf, NOTIFY_TIMED, NOTIFY_ALLDAY, notifyLabel, REPEATS, repeatId, ANNIV_TYPES, annivType, pal, brkLabel } from '../lib/defaults.js';
+import { isMine, timeRange, dayLabel, hm, ownerOf, nextAnniv, shiftMinutes, minutesLabel } from '../lib/cal.js';
 import { addDays, todayLocal, toMin, fromMin, diffDays, parts, isDate } from '../../shared/dates.js';
 import { rruleLabel } from '../../shared/recur.js';
 import { EventWeather, MapLink } from './Weather.jsx';
@@ -519,7 +519,7 @@ export function EventDetail(props) {
     }>
       <div class="rows">
         <div class="rowi"><span class="ibox" style={{ '--cbg': c.bg, '--cink': c.ink }}><Icon name="cal" size={20} /></span>
-          <div class="grow"><div class="ttl">{dayLabel(d)}{ev.endDate && ev.endDate !== ev.date ? ` 〜 ${dayLabel(addDays(d, diffDays(ev.date, ev.endDate)))}` : ''}</div><div class="sub">{timeRange(ev, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}</div></div></div>
+          <div class="grow"><div class="ttl">{dayLabel(d)}{ev.endDate && ev.endDate !== ev.date ? ` 〜 ${dayLabel(addDays(d, diffDays(ev.date, ev.endDate)))}` : ''}</div><div class="sub">{timeRange(ev, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}{ev.kind === 'shift' && !ev.allDay && ev.meta && ev.meta.brk > 0 ? `・休憩${brkLabel(ev.meta.brk)}（実働 ${minutesLabel(shiftMinutes(ev))}）` : ''}</div></div></div>
         {!mine && owner && <div class="rowi"><Avatar p={owner} /><div class="grow"><div class="ttl">{owner.name}さんの予定</div>{via.length > 0 && <div class="sub">{via.map((g) => g.name).join('・')} で共有</div>}</div></div>}
         {ext && <div class="rowi"><span class="ibox"><Icon name="link" size={20} /></span><div class="grow"><div class="ttl">外部カレンダーから取り込んだ予定</div><div class="sub">{(ev.meta && ev.meta.subName) || '購読カレンダー'}・ここでは編集できません</div></div></div>}
         {ev.busy && <div class="rowi"><span class="ibox"><Icon name="lock" size={20} /></span><div class="grow"><div class="sub">内容は共有されていません</div></div></div>}
