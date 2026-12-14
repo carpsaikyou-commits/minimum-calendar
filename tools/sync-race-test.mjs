@@ -85,7 +85,7 @@ try {
   const sv = (await call('GET', '/api/sync')).data.events.filter((e) => e.date === '2027-02-15' && e.kind === 'shift');
   check(sv.length === 1 && sv[0].start === '09:00' && sv[0].end === '18:20', 'サーバーにも1件', JSON.stringify(sv.map((e) => [e.start, e.end])));
   check(!errors.length, '画面のエラーなし', errors.join(' / '));
-} catch (e) { fails++; console.log('NG', e.message.split('\n')[0]); }
+} catch (e) { fails++; console.log('NG', e.message.split('\n')[0]); try { await page.screenshot({ path: process.env.SHOT || '/tmp/sync-race-fail.png' }); console.log('url', page.url()); } catch {} }
 await browser.close();
 const del = await call('POST', '/api/account/delete', { password: pw });
 console.log(fails ? `FAIL ${fails}` : 'ALL OK', 'delete', del.status);
