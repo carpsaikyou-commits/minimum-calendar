@@ -26,7 +26,7 @@ export function openReader() {
 }
 
 // ---------- 画像の読み込み ----------
-function fileToCanvas(file) {
+export function fileToCanvas(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -43,7 +43,7 @@ function fileToCanvas(file) {
     img.src = url;
   });
 }
-async function pdfToCanvases(file) {
+export async function pdfToCanvases(file) {
   // eslint-disable-next-line no-undef
   const base = __PDFJS__;
   const pdfjs = await import(/* @vite-ignore */ base + '/pdf.min.mjs');
@@ -67,7 +67,7 @@ async function pdfToCanvases(file) {
   await doc.destroy();
   return out;
 }
-function rotate(c) {
+export function rotate(c) {
   const r = document.createElement('canvas');
   r.width = c.height;
   r.height = c.width;
@@ -78,7 +78,7 @@ function rotate(c) {
   return r;
 }
 // 余白（白いふち）を外した範囲を、最初の切り取り範囲にする
-function autoBox(c) {
+export function autoBox(c) {
   const full = { x: 0, y: 0, w: 1, h: 1 };
   try {
     const k = Math.min(1, 320 / Math.max(c.width, c.height));
@@ -103,7 +103,7 @@ function autoBox(c) {
     return box;
   } catch { return full; }
 }
-function cropToBase64(c, box) {
+export function cropToBase64(c, box) {
   const sx = Math.round(box.x * c.width), sy = Math.round(box.y * c.height);
   const sw = Math.max(20, Math.round(box.w * c.width)), sh = Math.max(20, Math.round(box.h * c.height));
   const k = Math.min(1, MAX_SIDE / Math.max(sw, sh));
@@ -357,13 +357,13 @@ export function ShiftReader(props) {
   );
 }
 
-function AiNotice({ ai, consent, setConsent }) {
+export function AiNotice({ ai, consent, setConsent, what = 'シフト' }) {
   if (!ai) return null;
   const third = ai.provider === 'claude';
   return (
     <div class="notice" style="margin-top:14px;display:block">
       <div class="row" style="gap:8px;align-items:flex-start"><Icon name="lock" size={18} />
-        <div>読み取りには <b>{ai.name}</b>{third ? '（外部のAIサービス）' : '（このアプリのサーバーと同じCloudflare上のAI）'} を使います。切り取った範囲の画像だけを送信し、画像は保存しません。他の人のシフトは登録しません。</div>
+        <div>読み取りには <b>{ai.name}</b>{third ? '（外部のAIサービス）' : '（このアプリのサーバーと同じCloudflare上のAI）'} を使います。切り取った範囲の画像（または貼り付けた文字）だけを送信し、保存しません。他の人の{what}は登録しません。</div>
       </div>
       <label class="row" style="margin-top:8px;gap:8px;font-weight:700;cursor:pointer">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} style="width:20px;height:20px;accent-color:#36363B" />
@@ -373,7 +373,7 @@ function AiNotice({ ai, consent, setConsent }) {
   );
 }
 
-function Reading({ ai }) {
+export function Reading({ ai, what = 'シフト表' }) {
   const [p, setP] = useState(4);
   useEffect(() => {
     const t0 = Date.now();
@@ -383,14 +383,14 @@ function Reading({ ai }) {
   return (
     <div class="reading">
       <img src={CHARA_WAVE} alt="" />
-      <p style="font-weight:700;margin:12px 0 2px">シフト表を読み取っています…</p>
+      <p style="font-weight:700;margin:12px 0 2px">{what}を読み取っています…</p>
       <p class="small muted" style="margin:0">{ai ? ai.name : 'AI'} で文字を読んでいます。30秒〜1分ほどかかります。</p>
       <div class="progress"><i style={`width:${p}%`} /></div>
     </div>
   );
 }
 
-function Thumb({ c }) {
+export function Thumb({ c }) {
   const ref = useRef();
   useEffect(() => {
     const t = ref.current;
@@ -404,7 +404,7 @@ function Thumb({ c }) {
 }
 
 // ---------- 切り取り ----------
-function Cropper({ canvas, box, onBox }) {
+export function Cropper({ canvas, box, onBox }) {
   const view = useRef();
   const wrap = useRef();
   const [rect, setRect] = useState(null);

@@ -8,6 +8,7 @@ import { isMine, timeRange, dayLabel, hm, ownerOf, nextAnniv } from '../lib/cal.
 import { addDays, todayLocal, toMin, fromMin, diffDays, parts, isDate } from '../../shared/dates.js';
 import { rruleLabel } from '../../shared/recur.js';
 import { EventWeather, MapLink } from './Weather.jsx';
+import { openEventReader } from './EventReader.jsx';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -131,6 +132,7 @@ export function EventEditor(props) {
 
   const sugg = useMemo(() => (isNew && !limited ? titleSuggestions(ev.title, ev.kind) : []), [ev.title, ev.kind]);
   const tpls = isNew && !isAnniv && !isShift ? S.settings.eventTemplates || [] : [];
+  const aiChip = isNew && !limited && !dup && !isAnniv && !isShift && !!S.me && !!S.config.ai && !ev.title;
 
   const applyTitle = (t) => {
     const last = lastUsedFor(t);
@@ -269,8 +271,9 @@ export function EventEditor(props) {
         onInput={(e) => set({ title: e.currentTarget.value })} onFocus={() => setTitleFocus(true)} onBlur={() => setTimeout(() => setTitleFocus(false), 150)}
         enterkeyhint="done" maxLength={200} disabled={limited && false} aria-label="タイトル" />
       <div style="height:1px;background:var(--line);margin:0 0 10px" />
-      {(sugg.length > 0 && (titleFocus || !ev.title)) || tpls.length ? (
+      {(sugg.length > 0 && (titleFocus || !ev.title)) || tpls.length || aiChip ? (
         <HScroll outer="mb12" class="chips scroll">
+          {aiChip && <button class="chip ai-chip" onClick={() => { closeSheet(); setTimeout(openEventReader, 230); }}><Icon name="sparkle" size={14} />写真・文章から入力</button>}
           {tpls.map((t) => <button class="chip" style={colorVars(cats.find((c) => c.id === t.cat)?.color || 'gray')} onClick={() => applyTemplate(t)}><Icon name="star" size={14} />{t.name}</button>)}
           {sugg.map((t) => <button class="chip" onClick={() => applyTitle(t)}>{t}</button>)}
         </HScroll>

@@ -149,7 +149,7 @@ export function present(row, acc, cats) {
   e.canEdit = acc.level === 'edit';
   const c = cats.get(e.owner)?.get(e.cat);
   if (c) e.catInfo = c;
-  if (e.meta) e.meta = { tpl: undefined, short: e.meta.short, color: e.meta.color, isOff: e.meta.isOff, annivType: e.meta.annivType, baseYear: e.meta.baseYear };
+  if (e.meta) e.meta = { tpl: undefined, short: e.meta.short, color: e.meta.color, isOff: e.meta.isOff, annivType: e.meta.annivType, baseYear: e.meta.baseYear, url: e.meta.url, meet: e.meta.meet, check: e.meta.check, geo: e.meta.geo };
   return e;
 }
 
@@ -250,6 +250,13 @@ function cleanEvent(inp, me) {
   if (meta.geo && typeof meta.geo === 'object') {
     const lat = Number(meta.geo.lat), lon = Number(meta.geo.lon);
     if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) m.geo = { n: str(meta.geo.n, 80), lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000 };
+  }
+  // 予定の詳細：URL・集合場所・持ち物などのチェックリスト
+  if (meta.url) { try { const u = new URL(String(meta.url).trim()); if (u.protocol === 'https:' || u.protocol === 'http:') m.url = u.href.slice(0, 500); } catch {} }
+  if (meta.meet) m.meet = str(meta.meet, 120);
+  if (Array.isArray(meta.check)) {
+    const ck = meta.check.slice(0, 40).map((c) => ({ t: str(c && c.t, 80), d: !!(c && c.d) })).filter((c) => c.t);
+    if (ck.length) m.check = ck;
   }
   e.meta = m;
   e.groups = Array.isArray(inp.groups) ? [...new Set(inp.groups.map((g) => str(g, 64)))].slice(0, 20) : [];

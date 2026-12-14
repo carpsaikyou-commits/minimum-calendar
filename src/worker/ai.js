@@ -78,9 +78,9 @@ function instruction(year, month, nameHint) {
   ].filter(Boolean).join('\n');
 }
 
-const z2h = (s) => String(s).replace(/[０-９Ａ-Ｚａ-ｚ：－〜～]/g, (c) => ({ '：': ':', '－': '-', '〜': '-', '～': '-' }[c] || String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
+export const z2h = (s) => String(s).replace(/[０-９Ａ-Ｚａ-ｚ：－〜～]/g, (c) => ({ '：': ':', '－': '-', '〜': '-', '～': '-' }[c] || String.fromCharCode(c.charCodeAt(0) - 0xfee0)));
 
-function normTime(t) {
+export function normTime(t) {
   if (t == null) return null;
   const s = z2h(String(t).trim()).replace(/^翌\s*/, '').replace(/時/, ':').replace(/分/, '');
   const m = s.match(/^(\d{1,2}):?(\d{2})?$/);
@@ -209,11 +209,11 @@ function extractJson(text) {
   return null;
 }
 
-async function readWithClaude(env, images, text, prompt) {
+export async function readWithClaude(env, images, text, prompt, schema = SCHEMA, label = 'シフト表') {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const content = [];
   for (const img of images) content.push({ type: 'image', source: { type: 'base64', media_type: img.type, data: img.data } });
-  if (text) content.push({ type: 'text', text: 'シフト表（テキスト）:\n' + text });
+  if (text) content.push({ type: 'text', text: `${label}（テキスト）:\n` + text });
   content.push({ type: 'text', text: prompt });
   let res;
   try {
@@ -223,7 +223,7 @@ async function readWithClaude(env, images, text, prompt) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       thinking: { type: 'adaptive' },
-      output_config: { effort: env.AI_EFFORT || 'high', format: { type: 'json_schema', schema: SCHEMA } },
+      output_config: { effort: env.AI_EFFORT || 'high', format: { type: 'json_schema', schema } },
       messages: [{ role: 'user', content }],
     });
   } catch (e) {
@@ -239,16 +239,16 @@ async function readWithClaude(env, images, text, prompt) {
   return extractJson(out);
 }
 
-async function readWithWorkersAi(env, images, text, prompt, model) {
-  const content = [{ type: 'text', text: prompt + '\n\n出力は次のJSONスキーマに従う1つのJSONオブジェクトのみ：\n' + JSON.stringify(SCHEMA) }];
-  if (text) content.push({ type: 'text', text: 'シフト表（テキスト）:\n' + text });
+export async function readWithWorkersAi(env, images, text, prompt, model, schema = SCHEMA, label = 'シフト表', key = 'people') {
+  const content = [{ type: 'text', text: prompt + '\n\n出力は次のJSONスキーマに従う1つのJSONオブジェクトのみ：\n' + JSON.stringify(schema) }];
+  if (text) content.push({ type: 'text', text: `${label}（テキスト）:\n` + text });
   for (const img of images) content.push({ type: 'image_url', image_url: { url: `data:${img.type};base64,${img.data}` } });
   let r;
   try {
     r = await env.AI.run(model, {
       messages: [{ role: 'user', content }],
       max_completion_tokens: 6000,
-      response_format: { type: 'json_schema', json_schema: { name: 'shift_table', schema: SCHEMA, strict: true } },
+      response_format: { type: 'json_schema', json_schema: { name: 'result', schema, strict: true } },
       chat_template_kwargs: { enable_thinking: false },
     });
   } catch (e) {
@@ -257,7 +257,7 @@ async function readWithWorkersAi(env, images, text, prompt, model) {
   }
   const msg = r?.choices?.[0]?.message;
   const raw = msg?.content ?? r?.response ?? r;
-  if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw.people) return raw;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw[key]) return raw;
   return extractJson(typeof raw === 'string' ? raw : JSON.stringify(raw));
 }
 

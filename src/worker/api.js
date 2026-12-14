@@ -7,6 +7,7 @@ import * as P from './polls.js';
 import { availability } from './avail.js';
 import { vapidKeys, subscribe, unsubscribe, sendToUser } from './push.js';
 import { aiProvider, readShift } from './ai.js';
+import { readEvents } from './aievents.js';
 import * as X from './external.js';
 import { buildIcs } from '../shared/ics.js';
 import { isDate } from '../shared/dates.js';
@@ -349,6 +350,12 @@ export async function handleApi(request, env, url, ctx) {
   }
 
   // ---------- AI シフト読み取り ----------
+  if (path === '/api/events/read' && method === 'POST') {
+    const day = new Date().toISOString().slice(0, 10);
+    if (!(await rateLimit(env, `ai:${me}:${day}`, Number(env.AI_DAILY_LIMIT || 30), 86400))) fail(429, '今日の読み取り回数の上限に達しました。明日またお試しください');
+    const body = await readJson(request, 12_000_000);
+    return json(await readEvents(env, body));
+  }
   if (path === '/api/shift/read' && method === 'POST') {
     const day = new Date().toISOString().slice(0, 10);
     if (!(await rateLimit(env, `ai:${me}:${day}`, Number(env.AI_DAILY_LIMIT || 30), 86400))) fail(429, '今日の読み取り回数の上限に達しました。明日またお試しください');
