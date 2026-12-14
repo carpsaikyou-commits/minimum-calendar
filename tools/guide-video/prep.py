@@ -28,6 +28,11 @@ for k, s in SHOTS.items():
     im = Image.open(os.path.join(G, 'shots', s + '.png')).convert('RGB').resize((585, 1266), Image.LANCZOS)
     p = os.path.join(G, 'media', s + '.webp'); im.save(p, 'WEBP', quality=80, method=6)
     man['img'][k] = put('s-' + k, open(p, 'rb').read(), 'webp', 'image/webp')
+# 共有用の画像（LINE などで送ったときのサムネイル。og/og.mjs で作る）
+man['og'] = {}
+for k in ('guide', 'video'):
+    p = os.path.join(G, 'og', f'og-{k}.jpg')
+    if os.path.exists(p): man['og'][k] = put('og-' + k, open(p, 'rb').read(), 'jpg', 'image/jpeg')
 json.dump(items, open(os.path.join(G, 'media', 'items.json'), 'w'))
 json.dump(man, open('/home/user/minimum-calendar/src/worker/guide-media.json', 'w'), ensure_ascii=False, indent=1)
 for it in items: print(it['name'], it['size'], it['count'])

@@ -74,9 +74,16 @@ try {
   await page.waitForTimeout(6500);
   check(syncs.length >= n0 + 2, '保存後の内容をもう一度受信した', `${syncs.length - n0}`);
   check((await chips()).includes('A'), '追いかけの受信の後も表示されたまま', JSON.stringify(await chips()));
-  const pend = await page.evaluate(() => document.querySelectorAll('.ev.pend').length);
+  // 通信が遅い環境（本番など）では受信の到着が前後するので、最大10秒まで待って確かめる
+  const readLs = () => page.evaluate(() => { const a = JSON.parse(localStorage.getItem('mc2_acct')); return Object.values(a.events).filter((e) => e.date === '2027-02-15' && e.kind === 'shift').map((e) => [e.start, e.end, !!e._pending]); });
+  let pend = 1, ls = [];
+  for (let i = 0; i < 20; i++) {
+    pend = await page.evaluate(() => document.querySelectorAll('.ev.pend').length);
+    ls = await readLs();
+    if (pend === 0 && ls.length === 1 && !ls[0][2]) break;
+    await page.waitForTimeout(500);
+  }
   check(pend === 0, '未送信の印が残らない', String(pend));
-  const ls = await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('mc2_acct')); return Object.values(a.events).filter((e) => e.date === '2027-02-15' && e.kind === 'shift').map((e) => [e.start, e.end, !!e._pending]); });
   check(ls.length === 1 && ls[0][0] === '09:00' && ls[0][1] === '18:20' && !ls[0][2], '端末の保存内容も1件（9:00〜18:20）', JSON.stringify(ls));
   // 再読み込みしても重複も欠けもない
   await page.goto(BASE + '/?d=2027-02-15');

@@ -250,8 +250,15 @@ export async function flush() {
     const r = await post('/api/events/batch', { ops: batch.map(({ sent, ...o }) => o) }, { timeout: 45000 });
     S.queue = S.queue.filter((o) => !batch.includes(o));
     // 送信前に始まった受信の結果で、保存したばかりの変更が消えないように覚えておく
-    const okIds = new Set((r.results || []).filter((x) => x.status === 'ok').map((x) => x.id));
-    for (const o of batch) if (okIds.has(opId(o))) { const { sent, ...rest } = o; acked.push({ seq: ++ackSeq, op: rest, now: r.now || null }); }
+    // （同じ日のシフトにまとめられた場合は、まとめ先の予定として覚える）
+    const okRes = new Map((r.results || []).filter((x) => x.status === 'ok').map((x) => [x.id, x]));
+    for (const o of batch) {
+      const res = okRes.get(opId(o));
+      if (!res) continue;
+      const { sent, ...rest } = o;
+      const op = res.mappedId && res.mappedId !== res.id && rest.event ? { ...rest, event: { ...rest.event, id: res.mappedId } } : rest;
+      acked.push({ seq: ++ackSeq, op, now: r.now || null });
+    }
     const errors = [];
     const conflicts = [];
     for (const res of r.results || []) {
@@ -266,7 +273,11 @@ export async function flush() {
         // 送った変更が反映された：同じ予定の続きの変更は、この時刻を基準にする
         for (const q of S.queue) if (opId(q) === res.id) q.base = r.now;
         const ev = S.events[res.id];
-        if (ev && ev._pending) ev._base = r.now;
+        if (ev && ev._pending) {
+          // 続きの変更がまだ送信待ちなら未送信のまま。なければ保存済み（サーバーの保存時刻を記録）
+          if (S.queue.some((q) => opId(q) === res.id)) ev._base = r.now;
+          else { ev._pending = false; ev.upd = r.now; delete ev._base; }
+        }
       }
     }
     if (errors.length) toast(errors[0], { error: true });
@@ -293,6 +304,7 @@ export async function flush() {
     flushing = false;
     S.net.syncing = false;
     persistQueue();
+    persist();
     emit();
   }
   if (!S.net.authExpired && !S.net.error) {
@@ -351,7 +363,8 @@ export function pull(full = false) {
       for (const a of late) {
         applyLocal(a.op);
         const ev = a.op.op === 'delete' ? null : S.events[a.op.event.id];
-        if (ev && a.now) ev._base = a.now;
+        // サーバーが保存を確認済みの変更なので「未送信」にしない（送信待ちの続きの変更は、すぐ下で重ね直す）
+        if (ev && a.now) { ev._pending = false; ev.upd = a.now; delete ev._base; }
       }
       acked = late;
       again = late.length > 0;

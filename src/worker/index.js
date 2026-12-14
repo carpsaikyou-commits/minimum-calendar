@@ -5,7 +5,7 @@ import { ensureSchema } from './schema.js';
 import { runCron } from './cron.js';
 import ASSETS from './assets.gen.js';
 import { privacyHtml } from './privacy.js';
-import { guideHtml, guideJs } from './guide.js';
+import { guideHtml, videoHtml, guideJs } from './guide.js';
 import { serveMedia } from './media.js';
 
 const SECURITY = {
@@ -76,7 +76,9 @@ export default {
       if (path.startsWith('/feed/')) return await handleFeed(env, url);
       if (path === '/privacy') return new Response(privacyHtml(env), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600', ...SECURITY } });
       if (path === '/guide') return Response.redirect(url.origin + '/guide/', 301);
-      if (path === '/guide/') return new Response(request.method === 'HEAD' ? null : guideHtml(), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600', 'content-security-policy': GUIDE_CSP, ...SECURITY } });
+      if (path === '/guide/video/') return Response.redirect(url.origin + '/guide/video', 301);
+      if (path === '/guide/video') return new Response(request.method === 'HEAD' ? null : videoHtml(url.origin), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600', 'content-security-policy': GUIDE_CSP, ...SECURITY } });
+      if (path === '/guide/') return new Response(request.method === 'HEAD' ? null : guideHtml(url.origin), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=600', 'content-security-policy': GUIDE_CSP, ...SECURITY } });
       if (path === '/guide/guide.js') return new Response(guideJs, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=600', ...SECURITY } });
       if (path.startsWith('/guide/m/') && (request.method === 'GET' || request.method === 'HEAD')) {
         const r = await serveMedia(request, env, ctx, path.slice('/guide/m/'.length));

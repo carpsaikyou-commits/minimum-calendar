@@ -28,24 +28,7 @@ const feat = ({ id, flip, gray, h2, body, img, alt, tips }) => `
   </div>
 </section>`;
 
-export function guideHtml() {
-  const img = M.img || {};
-  const filmLen = M.filmSec ? dur(M.filmSec) : '';
-  return `<!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>使い方ガイド｜ミニマムカレンダー</title>
-<meta name="description" content="ミニマムカレンダーの使い方を、ナレーションつきの動画と画面でご紹介します。">
-<meta name="theme-color" content="#ffffff">
-<link rel="icon" href="/icons/icon-192.png?v=2">
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap">
-<style>
-:root{--bg:#fff;--bg2:#F5F5F7;--ink:#36363B;--ink2:#6F6F77;--line:#DCDCE2;--link:#9C4760;--btn:#36363B;--rs:#DD8A9E;--rs-bg:#FBEDF1;--bezel:#2E2E33;--nav:rgba(255,255,255,.84);color-scheme:light}
+const CSS = `:root{--bg:#fff;--bg2:#F5F5F7;--ink:#36363B;--ink2:#6F6F77;--line:#DCDCE2;--link:#9C4760;--btn:#36363B;--rs:#DD8A9E;--rs-bg:#FBEDF1;--bezel:#2E2E33;--nav:rgba(255,255,255,.84);color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:64px;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;font-feature-settings:"palt" 1}
@@ -131,9 +114,60 @@ details p{margin:0 0 18px;color:var(--ink2);font-size:15px;line-height:1.85}
 .closing .ctas{margin-bottom:14px}
 footer{padding:28px max(22px,5vw) calc(28px + env(safe-area-inset-bottom,0px));text-align:center;font-size:13px;color:var(--ink2);line-height:1.8;border-top:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
-</style>
+.sharebar{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:26px 0 0}
+.share{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;font-weight:700;cursor:pointer;text-decoration:none}
+.share:hover{text-decoration:none;border-color:#BDBDC6}
+.share svg{width:19px;height:19px;flex:none}
+.share.line{background:#06C755;border-color:#06C755;color:#fff}
+.share.line:hover{background:#05b34c}
+.share-note{margin:12px auto 0;max-width:30em}
+.vhero{padding-bottom:clamp(48px,8vw,80px)}
+.vhero .film{margin-top:30px}
+.vhero .ctas{margin:26px 0 0}
+`;
+
+// 送るときの文面：動画とガイドの両方のリンクを入れる
+const shareText = (origin) => `ミニマムカレンダーの使い方\n\n動画（${M.filmSec ? dur(M.filmSec) : '1分半'}）\n${origin}/guide/video\n\n使い方ガイド\n${origin}/guide/`;
+const LINE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.2c-5.2 0-9.4 3.4-9.4 7.6 0 3.8 3.3 6.9 7.8 7.5.3.1.7.2.8.5.1.2.1.6 0 .8l-.1.8c0 .2-.2.9.8.5s5.5-3.2 7.5-5.5c1.4-1.5 2-3 2-4.6 0-4.2-4.2-7.6-9.4-7.6z"/></svg>';
+const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg>';
+const shareBar = (origin, note) => `<div class="sharebar">
+      <a class="share line" href="https://line.me/R/share?text=${encodeURIComponent(shareText(origin))}" target="_blank" rel="noopener">${LINE_SVG}LINEで送る</a>
+      <button class="share" type="button" data-share>${SHARE_SVG}<span>ほかの方法で送る</span></button>
+    </div>
+    <p class="small share-note">${note}</p>`;
+const ogTags = (origin, path, title, desc, img) => `<link rel="canonical" href="${origin}${path}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ミニマムカレンダー">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${desc}">
+<meta property="og:url" content="${origin}${path}">
+${img ? `<meta property="og:image" content="${origin}${m(img)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">` : ''}`;
+
+export function guideHtml(origin = '') {
+  const img = M.img || {};
+  const filmLen = M.filmSec ? dur(M.filmSec) : '';
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>使い方ガイド｜ミニマムカレンダー</title>
+<meta name="description" content="ミニマムカレンダーの使い方を、ナレーションつきの動画と画面でご紹介します。">
+${ogTags(origin, '/guide/', '使い方ガイド｜ミニマムカレンダー', '予定・シフト・共有の使い方を、ナレーションつきの動画と画面でご紹介します。大切な人と、時間を共有する。', M.og && M.og.guide)}
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/icons/icon-192.png?v=2">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap">
+<style>
+${CSS}</style>
 </head>
-<body>
+<body data-len="${M.filmSec ? dur(M.filmSec) : ''}">
 <header class="lnav">
   <div class="lnav-in">
     <a class="brand" href="#top"><img src="/icons/icon-192.png?v=2" alt="" width="30" height="30">ミニマムカレンダー<span>使い方</span></a>
@@ -155,6 +189,7 @@ footer{padding:28px max(22px,5vw) calc(28px + env(safe-area-inset-bottom,0px));t
       <button class="bigplay" id="filmPlay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>再生する</button>
     </div>
     <p class="small film-note">ナレーションと音楽が流れます。音を出せないときも、画面の見出しで内容がわかります（字幕も選べます）。</p>` : ''}
+    ${shareBar(origin, `友だちに送ると、<a href="/guide/video">動画のページ</a>とこのガイドの両方のリンクが届きます。`)}
   </section>
 
   <nav class="chap" aria-label="ガイドの目次">
@@ -264,10 +299,59 @@ footer{padding:28px max(22px,5vw) calc(28px + env(safe-area-inset-bottom,0px));t
     <p class="body"><span class="nw">まずはシフトや予定をひとつ入れて、</span><br><span class="nw">大切な人をグループに</span><span class="nw">招待してみましょう。</span></p>
     <div class="ctas"><a class="pill" href="/">ミニマムカレンダーをひらく</a></div>
     <p class="small">calendar.rikutotakemoto.com</p>
+    ${shareBar(origin, '使い方ガイドと動画を、友だちにも送れます。')}
   </section>
 </main>
 <footer>ミニマムカレンダー 使い方ガイド<br>動画と画面の名前・予定は、説明用の架空のものです。ナレーションは合成音声です。<br><a href="/privacy">プライバシーポリシー</a></footer>
-<script src="/guide/guide.js" defer></script>
+<script src="/guide/guide.js?v=2" defer></script>
+</body>
+</html>`;
+}
+
+// 動画だけのページ（/guide/video）：友だちに送る用。ガイドへのリンクつき
+export function videoHtml(origin = '') {
+  const filmLen = M.filmSec ? dur(M.filmSec) : '';
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>動画でわかる使い方｜ミニマムカレンダー</title>
+<meta name="description" content="ミニマムカレンダーの使い方を、${filmLen || '1分半'}の動画（ナレーションつき）でご紹介します。">
+${ogTags(origin, '/guide/video', '動画でわかる使い方｜ミニマムカレンダー', `予定・シフト・共有の基本を、${filmLen || '1分半'}の動画（ナレーションつき）でご紹介します。大切な人と、時間を共有する。`, M.og && M.og.video)}
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/icons/icon-192.png?v=2">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap">
+<style>
+${CSS}</style>
+</head>
+<body data-len="${M.filmSec ? dur(M.filmSec) : ''}">
+<header class="lnav">
+  <div class="lnav-in">
+    <a class="brand" href="/guide/"><img src="/icons/icon-192.png?v=2" alt="" width="30" height="30">ミニマムカレンダー<span>使い方</span></a>
+    <span class="sp"></span>
+    <a class="pill" href="/">アプリをひらく</a>
+  </div>
+</header>
+<main>
+  <section class="band hero vhero">
+    <p class="kick">ミニマムカレンダー</p>
+    <h1>動画でわかる<br>使い方</h1>
+    <p class="body"><span class="nw">大切な人と、時間を共有する。</span><br><span class="nw">予定・シフト・共有の基本を、</span>${filmLen ? `<strong class="nw">${filmLen}の動画</strong>` : '動画'}でご紹介します。</p>
+    ${M.film ? `<div class="film" id="film">
+      <video id="filmV" poster="${m(M.poster)}" data-src="${m(M.film)}" playsinline preload="none" controlslist="nodownload" aria-label="ミニマムカレンダーの使い方（${filmLen}の動画・ナレーションつき）">${M.vtt ? `<track kind="captions" srclang="ja" label="日本語" src="${m(M.vtt)}">` : ''}</video>
+      <button class="bigplay" id="filmPlay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>再生する</button>
+    </div>
+    <p class="small film-note">ナレーションと音楽が流れます。音を出せないときも、画面の見出しで内容がわかります（字幕も選べます）。</p>` : ''}
+    <div class="ctas"><a class="pill" href="/guide/">くわしい使い方ガイドを見る</a><a class="more" href="/">アプリをひらく</a></div>
+    ${shareBar(origin, '送ると、この動画と使い方ガイドの両方のリンクが届きます。')}
+  </section>
+</main>
+<footer>ミニマムカレンダー<br>動画の中の名前・予定は、説明用の架空のものです。ナレーションは合成音声です。<br><a href="/guide/">使い方ガイド</a>・<a href="/privacy">プライバシーポリシー</a></footer>
+<script src="/guide/guide.js?v=2" defer></script>
 </body>
 </html>`;
 }
@@ -275,16 +359,31 @@ footer{padding:28px max(22px,5vw) calc(28px + env(safe-area-inset-bottom,0px));t
 // 動画は「再生する」を押したときに読み込む（ページを開いただけでは通信しない）
 export const guideJs = `(() => {
   const v = document.getElementById('filmV');
-  if (!v) return;
   const box = document.getElementById('film');
-  const play = () => {
-    if (!v.src) { v.src = v.dataset.src; v.controls = true; }
-    box.classList.add('playing');
-    const p = v.play();
-    if (p && p.catch) p.catch(() => { box.classList.remove('playing'); });
-  };
-  document.getElementById('filmPlay').addEventListener('click', play);
-  const btn = document.getElementById('filmBtn');
-  if (btn) btn.addEventListener('click', () => { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); play(); });
-  v.addEventListener('play', () => box.classList.add('playing'));
+  if (v && box) {
+    const play = () => {
+      if (!v.src) { v.src = v.dataset.src; v.controls = true; }
+      box.classList.add('playing');
+      const p = v.play();
+      if (p && p.catch) p.catch(() => { box.classList.remove('playing'); });
+    };
+    document.getElementById('filmPlay').addEventListener('click', play);
+    const btn = document.getElementById('filmBtn');
+    if (btn) btn.addEventListener('click', () => { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); play(); });
+    v.addEventListener('play', () => box.classList.add('playing'));
+  }
+  // 送る：動画のページと使い方ガイドの両方のリンクを送る（使えないときはコピー）
+  const o = location.origin;
+  const text = 'ミニマムカレンダーの使い方\\n\\n動画（' + (document.body.dataset.len || '1分半') + '）\\n' + o + '/guide/video\\n\\n使い方ガイド\\n' + o + '/guide/';
+  document.querySelectorAll('[data-share]').forEach((b) => b.addEventListener('click', async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'ミニマムカレンダーの使い方', text }); } catch (e) {}
+      return;
+    }
+    const label = b.querySelector('span');
+    const prev = label.textContent;
+    try { await navigator.clipboard.writeText(text); label.textContent = 'リンクをコピーしました'; }
+    catch (e) { window.prompt('このリンクをコピーして送ってください', o + '/guide/video  ' + o + '/guide/'); return; }
+    setTimeout(() => { label.textContent = prev; }, 2200);
+  }));
 })();`;
