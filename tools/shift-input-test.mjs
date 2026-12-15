@@ -226,6 +226,8 @@ for (const [tag, vp] of [['375', { width: 375, height: 667 }], ['pc', { width: 1
   await page.waitForSelector('.cal-head');
   if (vp.width < 700) { await page.locator('.dcell[aria-label^="12月16日"]').click({ position: { x: 14, y: 12 } }); await page.waitForTimeout(500); }
   await page.waitForSelector('.day-panel .quick', { timeout: 15000 });
+  // 新しいブラウザでは最初の同期が終わるまで初期のシフトが出るので、登録したシフトがそろうまで待つ
+  await page.waitForFunction((n) => document.querySelectorAll('.day-panel .quick .tchip').length >= n, TPL.length, { timeout: 15000 }).catch(() => {});
   const q = await page.evaluate(() => {
     const el = document.querySelector('.day-panel .quick');
     const p = document.querySelector('.day-panel').getBoundingClientRect();
