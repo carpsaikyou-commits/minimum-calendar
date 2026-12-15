@@ -178,9 +178,10 @@ function FreeLegend({ free, onClose }) {
 
 // ---------- 月表示 ----------
 const TWO_COL = '(min-width: 1024px), (min-width: 768px) and (orientation: landscape)';
-function useRowHeight(rows, wide, open) {
+// 月のマスに使える広さ：1マスの幅（cw）と、1週の基本の高さ（base）、月全体に使える高さ（total。スマホで日を開いているときは 0＝制限なし）
+function useMonthSpace(rows, wide, open) {
   const ref = useRef();
-  const [h, setH] = useState(wide ? 100 : 80);
+  const [sp, setSp] = useState({ base: wide ? 100 : 80, total: 0, cw: 0 });
   const last = useRef({ w: 0, h: 0 });
   const calc = () => {
     const el = ref.current;
@@ -188,32 +189,35 @@ function useRowHeight(rows, wide, open) {
     // 画面の高さは、向きや大きさが変わったときだけ取り直す（Safari のツールバーの出し入れで高さが揺れないように）
     if (!last.current.h) last.current = { w: window.innerWidth, h: window.innerHeight };
     const vh = last.current.h;
-    let v;
+    const cw = Math.floor((el.clientWidth / 7) * 10) / 10;
+    let base, total = 0;
     if (!wide) {
-      if (open) v = rows >= 6 ? 52 : 58; // 下にその日の予定を出しているとき
+      if (open) base = rows >= 6 ? 52 : 58; // 下にその日の予定を出しているとき
       else {
         // 1か月を、画面の下のメニューの手前までいっぱいに広げる
         const top = el.getBoundingClientRect().top + window.scrollY;
         const tb = document.querySelector('.tabbar');
         const r = tb && tb.getBoundingClientRect();
         const limit = r && r.height > 0 ? vh - (window.innerHeight - r.top) - 8 : vh - 16;
-        v = Math.max(62, Math.min(140, Math.floor((limit - top) / rows)));
+        total = Math.floor(limit - top - 2);
+        base = Math.max(62, Math.min(140, Math.floor(total / rows)));
       }
     } else if (!window.matchMedia(TWO_COL).matches) { // タブレット縦：下に予定の一覧
-      v = Math.max(90, Math.min(140, Math.floor((vh * 0.58) / rows)));
+      base = Math.max(90, Math.min(140, Math.floor((vh * 0.58) / rows)));
+      total = base * rows;
     } else {
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const avail = vh - Math.min(top, 220) - 30;
-      v = Math.max(92, Math.min(150, Math.floor(avail / rows)));
+      total = Math.floor(vh - Math.min(top, 220) - 30);
+      base = Math.max(92, Math.min(150, Math.floor(total / rows)));
     }
-    setH((p) => (p === v ? p : v));
+    setSp((p) => (p.base === base && p.total === total && p.cw === cw ? p : { base, total, cw }));
   };
   useLayoutEffect(() => { calc(); });
   useEffect(() => {
     // Safari のツールバーの出し入れ（高さの小さな変化）では高さを変えない
     const onResize = () => {
       const w = window.innerWidth, hh = window.innerHeight;
-      if (w === last.current.w && Math.abs(hh - last.current.h) < 120) return;
+      if (w === last.current.w && Math.abs(hh - last.current.h) < 120) { calc(); return; }
       last.current = { w, h: hh };
       calc();
     };
@@ -227,7 +231,7 @@ function useRowHeight(rows, wide, open) {
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => calc()).catch(() => {});
     return () => { window.removeEventListener('resize', onResize); if (ro) ro.disconnect(); cancelAnimationFrame(raf); };
   }, [rows, wide, open]);
-  return [ref, h];
+  return [ref, sp];
 }
 
 // 週・3日・日の時間割の高さ：画面の下（スマホは下のメニューの手前）まで。中身が下のメニューに隠れないように
@@ -288,100 +292,225 @@ function useSwipe(onSwipe) {
   return { handlers, style, anim };
 }
 
+// ---------- 月のマスの並び ----------
+// 1マスの中は上から「日付・天気・自分のシフト」→「自分の予定（帯）」→「相手のシフト（人ごとに1行）」→「相手の予定（帯）」→「+N件・共通の休み」。
+// 相手のシフトと予定は同じ行に混ぜない。同じ週のマスは同じ高さで、入りきらない週だけ高くする。
+// 寸法は CSS（.dcell .dh・.bar・.dcell .orow・.dfoot）と同じ値。文字の大きさの設定（--fz）に合わせて広げる
+const DIMS = {
+  phone: { dh: 19, chipH: 16, lane: 18, sh: 15, foot: 14, padX: 2, dn: 19, dnF: 12, chipF: 10, chipPad: 2, chipMin: 15, oi: 12, heart: 13, ochF: 10.5, ochPad: 3, moF: 10.5, gap: 2, hgap: 1 },
+  compact: { dh: 17, chipH: 15, lane: 15, sh: 14, foot: 13, padX: 2, dn: 17, dnF: 11.5, chipF: 10, chipPad: 2, chipMin: 14, oi: 11, heart: 12, ochF: 10, ochPad: 2, moF: 10, gap: 2, hgap: 1 },
+  wide: { dh: 22, chipH: 16, lane: 20, sh: 19, foot: 17, padX: 4, dn: 22, dnF: 13, chipF: 11, chipPad: 3, chipMin: 16, oi: 15, heart: 15, ochF: 12, ochPad: 4, moF: 12, gap: 3, hgap: 2 },
+};
+const WX_W = 12;
+const MAX_P = 4; // 相手のシフトの行は4人まで（それ以上は「+N件」に数える）
+// 文字の幅の見積もり（漢字・かな＝1文字分、英数字＝約0.62文字分、絵文字＝約1.15文字分）
+const textW = (s, px) => { let w = 0; for (const ch of String(s || '')) { const c = ch.codePointAt(0); w += c >= 0x1f000 ? 1.15 : c >= 0x2e80 ? 1 : 0.62; } return w * px; };
+const isShiftLike = (ev) => ev.kind === 'shift' || !!ev.shareLevel;
+
+function monthDims(mode, fz, cw) {
+  const D = DIMS[mode];
+  const s = (v) => Math.ceil(v * fz);
+  const x = { mode, fz, D, lane: s(D.lane), sh: s(D.sh), foot: s(D.foot), dhH: s(D.dh), gap: D.gap };
+  x.inner = cw - 2 * D.padX - 1.5; // 罫線と、文字の幅の見積もりのずれのぶん
+  x.chipW = (t) => Math.max(D.chipMin * fz, textW(t, D.chipF * fz) + 2 * D.chipPad);
+  x.dnW = (dd, round) => (round ? Math.max(D.dn * fz, textW(dd, D.dnF * fz) + 4) : textW(dd, D.dnF * fz) + 2);
+  // 日付の横に自分のシフトの記号が入りきらないときは、記号を日付の下の行に置く（320px で特大の文字など）
+  x.stack = mode !== 'wide' && x.dnW('28', true) + D.hgap + x.chipW('早') + 0.5 > x.inner;
+  x.stackH = s(D.chipH) + 1;
+  x.head = x.dhH + 2 + (x.stack ? x.stackH : 0);
+  // 相手のシフト：頭文字の丸＋記号（2文字まで）が入りきらないときは、丸の代わりに相手の色の線で示す
+  x.ochW = (t) => textW(t, D.ochF * fz) + 2 * D.ochPad;
+  x.stripe = D.oi * fz + D.gap + x.ochW('希休') > x.inner;
+  x.lead = x.stripe ? 5 : D.oi * fz + D.gap;
+  x.heartW = D.heart * fz;
+  // 「+2件」。共通の休みのハートと並べて入りきらないときは「+2」
+  x.moreText = (n, heart) => { const t = `+${n}件`; return textW(t, D.moF * fz) + (heart ? x.heartW + D.gap : 0) <= x.inner ? t : `+${n}`; };
+  return x;
+}
+
+// 月の予定を「自分の帯」「相手のシフト（日ごと・人ごと）」「相手の帯」に分ける
+function splitMonth(occs, hols, owners) {
+  const mine = [...hols], oth = [], shift = new Map(), seen = new Set();
+  for (const o of occs) {
+    const ev = o.ev;
+    if (ev.kind === 'holiday') continue;
+    if (isMine(ev)) { if (ev.kind !== 'shift') mine.push(o); continue; }
+    if (ev.kind === 'anniv') { mine.push(o); continue; } // 記念日は2人のものが多いので、自分の帯に（頭文字つき）
+    if (!isShiftLike(ev)) { oth.push(o); continue; }
+    // 夜勤など翌朝に終わるシフトは開始日だけ
+    let m = shift.get(o.date);
+    if (!m) shift.set(o.date, (m = new Map()));
+    if (!m.has(ev.owner)) m.set(ev.owner, o);
+    seen.add(ev.owner);
+  }
+  // 人の順番：共有してくれている順（ほかはその後ろ）。週が変わっても同じ順に並べる
+  const order = [...owners.filter((x) => seen.has(x)), ...[...seen].filter((x) => !owners.includes(x)).sort()];
+  return { mine, oth, shift, order };
+}
+
+const lanesOf = (lay) => lay.bars.reduce((m, b) => Math.max(m, b.lane + 1), 0);
+
+function planWeek(days, src, coByDay, x) {
+  const rowsO = src.order.filter((o) => days.some((d) => src.shift.get(d)?.has(o))).slice(0, MAX_P);
+  const P = rowsO.length;
+  const extra = days.map((d) => { const m = src.shift.get(d); return m ? [...m.keys()].filter((o) => !rowsO.includes(o)).length : 0; });
+  const myNeed = lanesOf(layoutWeek(days, src.mine, 99, { noMoreLane: true }));
+  const othNeed = lanesOf(layoutWeek(days, src.oth, 99, { noMoreLane: true }));
+  // 共通の休みのハート：その相手のシフトの行の右に入るならそこに。入らない人がいるときは、いちばん下の行に1つだけ
+  const hearts = days.map((d) => {
+    const co = coByDay.get(d) || [];
+    const fits = co.every((o) => {
+      const sh = src.shift.get(d)?.get(o);
+      return rowsO.includes(o) && x.lead + (sh ? x.ochW(shortTitle(sh.ev)) + x.gap : 0) + x.heartW <= x.inner;
+    });
+    return fits ? { inline: co, foot: [] } : { inline: [], foot: co };
+  });
+  const footFixed = hearts.some((h) => h.foot.length) || extra.some((n) => n > 0);
+  const fixed = x.head + P * x.sh + 2;
+  const full = fixed + (myNeed + othNeed) * x.lane + (footFixed ? x.foot : 0);
+  const minL = (myNeed ? 1 : 0) + (othNeed ? 1 : 0);
+  const trunc = minL === myNeed + othNeed ? full : fixed + minL * x.lane + x.foot;
+  return { days, rowsO, P, extra, myNeed, othNeed, hearts, footFixed, fixed, full, minH: Math.min(full, trunc) };
+}
+
+// 週ごとの高さ：まずは全部見せられる高さで月全体が画面に収まるか。収まらないときは「+N件」にまとめて低くする
+function fitHeights(plans, base, total, open, wide) {
+  const h = (p, b) => (b >= p.full ? b : Math.max(b, p.minH));
+  if (open || !total) return plans.map((p) => h(p, base));
+  const minB = wide ? 72 : 62;
+  const sum = (f) => plans.reduce((s, p) => s + f(p), 0);
+  for (let b = base; b >= minB; b--) if (sum((p) => Math.max(b, p.full)) <= total) return plans.map((p) => Math.max(b, p.full));
+  for (let b = base; b >= minB; b--) if (sum((p) => h(p, b)) <= total) return plans.map((p) => h(p, b));
+  return plans.map((p) => h(p, minB));
+}
+
+function finishWeek(p, H, src, x) {
+  let foot = p.footFixed;
+  let my = p.myNeed, ot = p.othNeed;
+  if ((my + ot) * x.lane > H - p.fixed - (foot ? x.foot : 0)) {
+    foot = true;
+    const L = Math.max((p.myNeed ? 1 : 0) + (p.othNeed ? 1 : 0), Math.floor((H - p.fixed - x.foot) / x.lane));
+    const o0 = p.othNeed ? 1 : 0;
+    my = Math.min(p.myNeed, Math.max(p.myNeed ? 1 : 0, L - o0));
+    ot = Math.min(p.othNeed, Math.max(o0, L - my));
+  }
+  const lm = layoutWeek(p.days, src.mine, my, { noMoreLane: true });
+  const lo = layoutWeek(p.days, src.oth, ot, { noMoreLane: true });
+  const more = p.days.map((_, c) => (lm.more[c] || 0) + (lo.more[c] || 0) + p.extra[c]);
+  const sh = x.head + my * x.lane;
+  const oth = sh + p.P * x.sh;
+  return { lm, lo, more, foot, top: { mine: x.head, sh, oth, foot: oth + ot * x.lane } };
+}
+
 function MonthView({ y, m0, ws, wide, free, onSwipe, open, onPick }) {
   const weeks = useMemo(() => monthWeeks(y, m0, ws), [y, m0, ws]);
   const from = weeks[0][0], to = weeks[weeks.length - 1][6];
   const occs = occurrencesIn(addDays(from, -1), to);
-  const [ref, rowH] = useRowHeight(weeks.length, wide, open);
+  const [ref, sp] = useMonthSpace(weeks.length, wide, open);
   // 文字の大きさの設定（標準・大きめ・特大）に合わせて、帯や行の高さも広げる
   const fz = FZ[S.settings.prefs.textSize] || 1;
-  const laneH = Math.ceil((wide ? 20 : open ? 15 : 18) * fz);
-  const headH = Math.ceil((wide ? 24 : open ? 19 : 21) * fz);
-  const othH = Math.ceil((wide ? 18 : open ? 12 : 14) * fz); // 相手の予定・シフトの小さな行
+  const x = monthDims(wide ? 'wide' : open ? 'compact' : 'phone', fz, sp.cw || (wide ? 100 : 50));
   const today = todayLocal();
   const sel = S.ui.selected;
   const shifts = myShiftsMap(from, to);
+  // 自分のシフトがない月は、記号のための2行目をとらない
+  if (x.stack && !weeks.flat().some((d) => { const s0 = shifts.get(d); return s0 && inScope(s0); })) { x.stack = false; x.head = x.dhH + 2; }
   // 祝日は、その日のいちばん上に予定と同じ形で表示
   const hols = useMemo(() => weeks.flat().map((d) => { const h = holidayName(d); return h ? { key: 'hol:' + d, date: d, endDate: d, ev: { id: 'hol:' + d, kind: 'holiday', title: h, allDay: true, date: d, endDate: d } } : null; }).filter(Boolean), [weeks]);
-  const all = hols.length ? [...hols, ...occs] : occs;
   const { handlers, style, anim } = useSwipe(onSwipe);
   const fdays = free && free.data ? new Map(free.data.days.map((d) => [d.date, d])) : null;
   const people = peopleMap();
-  // 自分の予定は帯で大きく。自分のシフトは日付の横に記号で、相手の予定・シフトは日付の下に小さく（頭文字＋略した名前）
-  const others = (o) => !isMine(o.ev) && o.ev.kind !== 'holiday' && o.ev.kind !== 'anniv';
-  const skip = (o) => (o.ev.kind === 'shift' && isMine(o.ev)) || others(o);
-  const oth = othersByDay(weeks, occs, people);
-  // 読み上げ用：その日の自分の予定（シフト以外）の件数とタイトル
-  const mineByDay = useMemo(() => byDate(occs.filter((o) => !skip(o) && o.ev.kind !== 'holiday')), [occs]);
   const owners = S.me ? sharedOwners() : [];
+  const src = useMemo(() => splitMonth(occs, hols, owners), [occs, hols, owners.join()]);
+  const coByDay = new Map();
+  if (owners.length && !free) for (const d of weeks.flat()) { const co = commonOffWith(d, from, to, owners, today); if (co.length) coByDay.set(d, co); }
+  const plans = weeks.map((w) => planWeek(w, src, coByDay, x));
+  const heights = free ? weeks.map(() => sp.base) : fitHeights(plans, sp.base, sp.total, open, wide);
+  // 読み上げ用：その日の自分の予定（シフト・祝日以外）
+  const mineByDay = useMemo(() => byDate(src.mine.filter((o) => o.ev.kind !== 'holiday')), [src]);
+  const othByDay = useMemo(() => byDate(src.oth), [src]);
   const col = (c, span = 1) => `left:calc(100% / 7 * ${c} + 2px);width:calc(100% / 7 * ${span} - 4px)`;
   const cm = m0 + 1;
+  const ink = (id) => { const p = people.get(id); return pal(p ? p.color : 'gray'); };
+  const initial = (id) => ((people.get(id) || {}).name || '?').slice(0, 1);
 
   return (
     <>
       <div class="wk-head">
         {[0, 1, 2, 3, 4, 5, 6].map((i) => { const w = (i + ws) % 7; return <div class={w === 0 ? 'sun' : w === 6 ? 'sat' : ''}>{WD[w]}</div>; })}
       </div>
-      <div class={'month-wrap' + (open ? ' compact' : '')} ref={ref} {...handlers}>
+      <div class={'month-wrap' + (open ? ' compact' : '') + (x.stack ? ' stack' : '') + (x.stripe ? ' stripe' : '')} ref={ref} {...handlers}>
         <div class={'month' + (anim ? ' slide ' + anim : '')} style={style}>
-          {weeks.map((week) => {
-            const oRows = Math.max(0, ...week.map((d) => Math.min(2, (oth.get(d) || []).length)));
-            const maxLanes = Math.max(1, Math.floor((rowH - headH - oRows * othH - 2) / laneH));
-            const lay = layoutWeek(week, all, maxLanes, { skip, noMoreLane: open });
+          {weeks.map((week, wi) => {
+            const p = plans[wi];
+            const H = heights[wi];
+            const f = free ? null : finishWeek(p, H, src, x);
             return (
-              <div class="wrow" style={`--row-h:${rowH}px`}>
-                {week.map((d) => {
+              <div class="wrow" style={`--row-h:${H}px`}>
+                {week.map((d, c) => {
                   const [, mm, dd] = parts(d);
                   const tone = dayTone(d);
                   const hol = holidayName(d);
                   const sh = shifts.get(d);
                   const showShift = sh && inScope(sh);
+                  const code = showShift ? (sh.meta && sh.meta.short) || sh.title.slice(0, 1) : '';
                   const fd = fdays && fdays.get(d);
                   const fcls = fd ? ' fv-' + fd.level : '';
-                  const co = owners.length && !fd ? commonOffWith(d, from, to, owners, today) : [];
-                  const ol = !fd && oth.get(d);
+                  const co = coByDay.get(d) || [];
+                  const hz = p.hearts[c];
+                  // 天気のアイコンは、日付と自分のシフトの記号の間に入るときだけ（選んだ日の天気は上に大きく出る）
+                  const wxFits = wide || !code || x.stack || x.dnW(String(dd), d === today) + x.D.hgap * 2 + WX_W + x.chipW(code) <= x.inner;
+                  const dayShifts = src.shift.get(d);
                   return (
                     <button class={`dcell ${tone}${mm !== cm ? ' out' : ''}${d === today ? ' today' : ''}${d === sel ? ' sel' : ''}${fcls}${co.length ? ' co-off' : ''}`}
                       onClick={() => onPick(d)} onDblClick={wide ? () => newEvent({ date: d }) : undefined}
-                      aria-label={cellLabel(d, { today: d === today, hol, shift: showShift ? sh : null, mine: mineByDay.get(d), others: ol, co: co.length > 0 })} aria-pressed={d === sel}>
+                      aria-label={cellLabel(d, { today: d === today, hol, shift: showShift ? sh : null, mine: mineByDay.get(d), shifts: dayShifts, others: othByDay.get(d), people, co: co.length > 0 })} aria-pressed={d === sel}>
                       <div class="dh">
                         <span class="dn">{dd}</span>
-                        <CellWx date={d} />
-                        {co.length > 0 && <span class="co" title="共通の休み"><Icon name="heart" size={10} stroke={2.4} /></span>}
+                        {wxFits && <CellWx date={d} />}
                         <span class="sp" />
-                        {showShift && <span class={'schip' + (sh.meta && sh.meta.isOff ? ' off' : '')} style={colorVars(sh.meta && sh.meta.color || 'blue')} title={sh.title}>{(sh.meta && sh.meta.short) || sh.title.slice(0, 1)}</span>}
+                        {showShift && !x.stack && <span class={'schip' + (sh.meta && sh.meta.isOff ? ' off' : '')} style={colorVars(sh.meta && sh.meta.color || 'blue')} title={sh.title}>{code}</span>}
                       </div>
-                      {ol && ol.length > 0 && (
-                        <div class={'oth' + (co.length ? ' with-co' : '')}>
-                          {ol.slice(0, 2).map((r) => (
-                            <div class="orow" title={`${r.p.name}さん：${r.full}`}>
-                              <i class="oi" style={`--ob:${pastel(pal(r.p.color).c)};--oc:${pal(r.p.color).ink}`}>{(r.p.name || '?').slice(0, 1)}</i>
-                              <span class="ot">{r.parts.map((t, i) => <span class={t.shift ? 'os' : ''}>{i ? ' ' : ''}{t.text}</span>)}</span>
-                            </div>
-                          ))}
+                      {showShift && x.stack && <div class="dh2" style={`height:${x.stackH}px`}><span class={'schip' + (sh.meta && sh.meta.isOff ? ' off' : '')} style={colorVars(sh.meta && sh.meta.color || 'blue')} title={sh.title}>{code}</span></div>}
+                      {f && p.rowsO.map((o, i) => {
+                        const so = dayShifts && dayShifts.get(o);
+                        const heart = hz.inline.includes(o);
+                        if (!so && !heart) return null;
+                        const pc = ink(o);
+                        const off = so && so.ev.meta && so.ev.meta.isOff;
+                        return (
+                          <div class="orow" data-who={initial(o)} style={`top:${f.top.sh + i * x.sh}px;height:${x.sh}px;--oc:${pc.ink};--ob:${pastel(pc.c)};--ol:${pc.c}`}>
+                            <i class="oi" aria-hidden="true">{x.stripe ? '' : initial(o)}</i>
+                            {so && <span class={'ochip' + (off ? ' off' : '') + (so.ev.busy ? ' busy' : '')} style={colorVars((so.ev.meta && so.ev.meta.color) || (people.get(o) || {}).color || 'gray')}>{shortTitle(so.ev)}</span>}
+                            {heart && <span class="co-i" title="共通の休み"><Icon name="heart" size={10} stroke={2.4} /></span>}
+                          </div>
+                        );
+                      })}
+                      {f && f.foot && (f.more[c] > 0 || hz.foot.length > 0) && (
+                        <div class="dfoot" style={`top:${f.top.foot}px;height:${x.foot}px`}>
+                          {f.more[c] > 0 && <span class="more-n" aria-hidden="true">{x.moreText(f.more[c], hz.foot.length > 0)}</span>}
+                          <span class="sp" />
+                          {hz.foot.length > 0 && <span class="co-i" title="共通の休み"><Icon name="heart" size={10} stroke={2.4} /></span>}
                         </div>
                       )}
                       {fd && free.data.members.length <= 8 && (
                         <div class="fv-badge">
                           {free.data.members.map((mb) => {
                             const st = fd.members[mb.id];
-                            const p = people.get(mb.id);
-                            return <i class={'fv-dot ' + (st ? st.s : '')} style={colorVars(p ? p.color : 'gray')} title={mb.name} />;
+                            const pp = people.get(mb.id);
+                            return <i class={'fv-dot ' + (st ? st.s : '')} style={colorVars(pp ? pp.color : 'gray')} title={mb.name} />;
                           })}
                         </div>
                       )}
                     </button>
                   );
                 })}
-                {!free && (
-                  <div class="bars" style={`top:${headH}px`}>
-                    {lay.bars.map((b) => b.o.ev.kind === 'holiday'
-                      ? <div class="bar hol" style={`${col(b.col, b.span)};top:${b.lane * laneH}px`} role="button" onClick={(e) => { e.stopPropagation(); onPick(b.o.date); }}>{b.o.ev.title}</div>
-                      : <MonthBar b={b} style={`${col(b.col, b.span)};top:${b.lane * laneH}px`} wide={wide} people={people} onPick={onPick} />)}
-                    {lay.more.map((n, c) => n > 0 && (open
-                      ? <div class="more corner" style={`left:calc(100% / 7 * ${c + 1} - 22px);bottom:${oRows * othH + 1}px`} role="button" onClick={(e) => { e.stopPropagation(); onPick(week[c]); }}>+{n}</div>
-                      : <div class="more" style={`${col(c)};top:${(maxLanes - 1) * laneH}px`} role="button" onClick={(e) => { e.stopPropagation(); onPick(week[c]); }}>+{n}件</div>
-                    ))}
+                {f && (
+                  <div class="bars">
+                    {f.lm.bars.map((b) => b.o.ev.kind === 'holiday'
+                      ? <div class="bar hol" style={`${col(b.col, b.span)};top:${f.top.mine + b.lane * x.lane}px`} role="button" onClick={(e) => { e.stopPropagation(); onPick(b.o.date); }}>{b.o.ev.title}</div>
+                      : <MonthBar b={b} style={`${col(b.col, b.span)};top:${f.top.mine + b.lane * x.lane}px`} wide={wide} people={people} onPick={onPick} />)}
+                    {f.lo.bars.map((b) => <MonthBar b={b} style={`${col(b.col, b.span)};top:${f.top.oth + b.lane * x.lane}px`} wide={wide} people={people} onPick={onPick} oth />)}
                   </div>
                 )}
               </div>
@@ -393,49 +522,30 @@ function MonthView({ y, m0, ws, wide, free, onSwipe, open, onPick }) {
   );
 }
 
-// 相手の予定・シフト：日ごと・人ごとに1行（頭文字＋シフトの略した名前＋予定の名前）
-function othersByDay(weeks, occs, people) {
-  const m = new Map();
-  const days = weeks.flat();
-  const first = days[0], last = days[days.length - 1];
-  const list = occs.filter((o) => !isMine(o.ev) && o.ev.kind !== 'anniv' && o.endDate >= first && o.date <= last).slice().sort(compareOcc);
-  for (const o of list) {
-    // 夜勤など翌朝に終わる予定は開始日だけ
-    const end = !o.ev.allDay && o.endDate > o.date && diffDays(o.date, o.endDate) === 1 && toMin(o.ev.end) <= toMin(o.ev.start) ? o.date : o.endDate;
-    for (let d = o.date < first ? first : o.date; d <= end && d <= last; d = addDays(d, 1)) {
-      let rows = m.get(d);
-      if (!rows) m.set(d, (rows = []));
-      let r = rows.find((x) => x.id === o.ev.owner);
-      if (!r) {
-        const p = people.get(o.ev.owner) || ownerOf(o.ev);
-        rows.push((r = { id: o.ev.owner, p, parts: [], full: '' }));
-      }
-      const shift = o.ev.kind === 'shift';
-      const t = { text: shortTitle(o.ev), shift };
-      if (shift) r.parts.unshift(t); else r.parts.push(t);
-      r.full = r.parts.map((x) => x.text).join('・');
-    }
-  }
-  return m;
-}
-
-// 月のカレンダーの日付ボタンの読み上げ：日付・今日・祝日・自分のシフト・予定・相手の予定・共通の休み
-function cellLabel(d, { today, hol, shift, mine, others, co }) {
+// 月のカレンダーの日付ボタンの読み上げ：日付・今日・祝日・自分のシフト・自分の予定・相手ごとのシフトと予定・共通の休み
+function cellLabel(d, { today, hol, shift, mine, shifts, others, people, co }) {
   const out = [dayLabel(d)];
   if (today) out.push('今日');
   if (hol) out.push(hol);
-  if (shift) out.push(`シフト ${evTitle(shift)}`);
+  if (shift) out.push(`自分のシフト ${evTitle(shift)}`);
   if (mine && mine.length) out.push(`予定${mine.length}件 ${mine.slice(0, 3).map((o) => evTitle(o.ev)).join('、')}${mine.length > 3 ? ' ほか' : ''}`);
-  if (others && others.length) out.push(others.map((r) => `${r.p.name}さん ${r.full}`).join('、'));
+  const who = new Map();
+  const add = (id, k, t) => { if (!who.has(id)) who.set(id, { s: [], e: [] }); who.get(id)[k].push(t); };
+  if (shifts) for (const [id, o] of shifts) add(id, 's', evTitle(o.ev));
+  if (others) for (const o of others) add(o.ev.owner, 'e', evTitle(o.ev));
+  for (const [id, v] of who) {
+    const p = people.get(id);
+    out.push(`${p ? p.name : ''}さん${v.s.length ? ' シフト ' + v.s.join('・') : ''}${v.e.length ? ` 予定${v.e.length}件 ` + v.e.slice(0, 3).join('・') : ''}`);
+  }
   if (co) out.push('共通の休み');
   return out.join('、');
 }
 
-function MonthBar({ b, style, wide, people, onPick }) {
+function MonthBar({ b, style, wide, people, onPick, oth }) {
   const ev = b.o.ev;
   const c = evColor(ev);
   const timed = !ev.allDay && b.span === 1 && !b.contL && !b.contR;
-  const owner = !isMine(ev) ? people.get(ev.owner) : null;
+  const owner = !isMine(ev) ? people.get(ev.owner) || ownerOf(ev) : null;
   const anniv = ev.kind === 'anniv';
   const lp = useLongPress(() => eventMenu(ev, b.o.date), (e) => {
     e.stopPropagation();
@@ -443,9 +553,12 @@ function MonthBar({ b, style, wide, people, onPick }) {
     else onPick(b.o.date < S.ui.selected && b.o.endDate >= S.ui.selected ? S.ui.selected : b.o.date);
   });
   const label = evTitle(ev);
+  // 相手の予定は、その人の色の帯に頭文字（自分の予定はカテゴリの色・太字）
+  const pc = owner ? pal(owner.color) : null;
+  const colors = oth && pc ? `--c:${pc.c};--cp:${pastel(pc.c)}` : `--c:${c.c};--cp:${pastel(c.c)}`;
   return (
-    <div class={'bar' + (ev.busy ? ' busy' : '') + (owner ? '' : ' mine') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
-      style={`${style};--c:${c.c};--cp:${pastel(c.c)}`} {...lp} title={`${label} ${timeRange(ev, null, b.o.date)}`} role="button">
+    <div class={'bar' + (ev.busy ? ' busy' : '') + (owner ? '' : ' mine') + (oth ? ' oth' : '') + (b.contL ? ' contL' : '') + (b.contR ? ' contR' : '')}
+      style={`${style};${colors}`} {...lp} title={`${owner ? owner.name + 'さん：' : ''}${label} ${timeRange(ev, null, b.o.date)}`} role="button">
       {owner && <i class="od" style={`--oc:${pal(owner.color).ink}`} aria-label={`${owner.name}さんの予定`}>{(owner.name || '?').slice(0, 1)}</i>}
       {anniv && <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={10} stroke={2.4} class="ai" />}
       {wide && timed ? <span class="tm num">{hm(ev.start)}</span> : null}
@@ -666,15 +779,62 @@ export function DayPanel({ date, free, onClose }) {
           {fd.level !== 'none' && <button class="btn sm pink" style="margin-top:10px" onClick={() => newEvent({ date, allDay: true, vis: 'groups', groups: [free.groupId], busyGroups: [] })}><Icon name="plus" size={15} />この日にみんなの予定を作る</button>}
         </div>
       )}
-      {list.length ? (
-        <div class="evlist">
-          {list.map((o) => <EvRow o={o} date={date} people={people} />)}
-        </div>
-      ) : (
-        <div class="dp-empty">予定はありません</div>
-      )}
+      {list.length ? <DayList list={list} date={date} people={people} /> : <div class="dp-empty">予定はありません</div>}
       <WxAttr />
     </section>
+  );
+}
+
+// 2人以上で入れた予定（自分が相手を選んで共有した予定・相手が自分を選んで共有した予定・グループの予定）。シフトと「予定あり」は含めない
+function isJoint(ev) {
+  if (ev.kind === 'shift' || ev.busy || ev.shareLevel) return false;
+  if (isMine(ev)) return (ev.vis === 'members' && (ev.members || []).length > 0) || (ev.vis === 'groups' && (ev.groups || []).some((g) => !(ev.busyGroups || []).includes(g)));
+  return !ev.viaRule && (ev.vis === 'members' || ev.vis === 'groups');
+}
+
+// その日の予定を人ごとに：自分 → 共有してくれている人 → 共通の予定。それぞれシフトを先に
+function DayList({ list, date, people }) {
+  const me = myId();
+  const mine = [], joint = [], by = new Map();
+  for (const o of list) {
+    if (isJoint(o.ev)) joint.push(o);
+    else if (isMine(o.ev)) mine.push(o);
+    else { if (!by.has(o.ev.owner)) by.set(o.ev.owner, []); by.get(o.ev.owner).push(o); }
+  }
+  // 自分の予定しかない日は、これまでどおり1つの一覧
+  if (!by.size && !joint.length) return <div class="evlist">{list.map((o) => <EvRow o={o} date={date} people={people} />)}</div>;
+  const shiftFirst = (a) => [...a.filter((o) => isShiftLike(o.ev)), ...a.filter((o) => !isShiftLike(o.ev))];
+  const owners = S.me ? sharedOwners() : [];
+  const order = [...by.keys()].sort((a, b) => {
+    const ia = owners.indexOf(a), ib = owners.indexOf(b);
+    if (ia !== ib) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    return ((people.get(a) || {}).name || '').localeCompare((people.get(b) || {}).name || '', 'ja');
+  });
+  // 共通の予定の相手が1人だけなら「2人の共通予定」
+  const withWho = new Set();
+  for (const o of joint) {
+    const ev = o.ev;
+    if (!isMine(ev)) withWho.add(ev.owner);
+    if (ev.vis === 'members') for (const m of ev.members || []) withWho.add(m);
+    if (ev.vis === 'groups') for (const g of ev.groups || []) { const G = groupById(g); if (G) for (const p of G.members || []) withWho.add(p.id); }
+  }
+  withWho.delete(me);
+  const self = people.get(me) || S.me || { name: '自分', color: 'pink' };
+  const sec = (key, head, items, side) => (
+    <div class="dp-sec" key={key}>
+      <div class="dp-sec-h">{head}</div>
+      <div class="evlist">{items.map((o) => <EvRow o={o} date={date} people={people} noSide={!side} />)}</div>
+    </div>
+  );
+  return (
+    <div class="dp-secs">
+      {mine.length > 0 && sec('me', <><Avatar p={self} size="sm" /><span>自分</span></>, shiftFirst(mine))}
+      {order.map((id) => {
+        const p = people.get(id) || ownerOf({ owner: id }) || { name: '？', color: 'gray' };
+        return sec(id, <><Avatar p={p} size="sm" /><span>{p.name}</span></>, shiftFirst(by.get(id)));
+      })}
+      {joint.length > 0 && sec('co', <><span class="dp-co-i" aria-hidden="true"><Icon name="users" size={13} /></span><span>{withWho.size <= 1 ? '2人の共通予定' : '共通の予定'}</span></>, joint, true)}
+    </div>
   );
 }
 
@@ -729,22 +889,23 @@ function NextMeet({ owner, date }) {
   );
 }
 
-export function EvRow({ o, date, people, showDate }) {
+export function EvRow({ o, date, people, showDate, noSide }) {
   const ev = o.ev;
   const c = evColor(ev);
   const owner = !isMine(ev) ? (people || peopleMap()).get(ev.owner) : null;
+  const shift = isShiftLike(ev);
   const lp = useLongPress(() => eventMenu(ev, o.date), () => openEvent(ev, o.date));
   const isAnniv = ev.kind === 'anniv';
   const via = !isMine(ev) ? null : (ev.groups || []).map(groupById).filter(Boolean);
   const year = parts(date || o.date)[0];
   return (
-    <button class={'ev' + (ev.busy ? ' busy' : '') + (isAnniv ? ' anniv' : '') + (ev._pending ? ' pend' : '')} style={`--c:${c.c}`} {...lp}>
+    <button class={'ev' + (shift ? ' shift' : '') + (ev.busy ? ' busy' : '') + (isAnniv ? ' anniv' : '') + (ev._pending ? ' pend' : '')} style={`--c:${c.c}`} {...lp}>
       <span class="stripe" />
       <span class="tm">
         {isAnniv ? <Icon name={annivType(ev.meta && ev.meta.annivType).icon} size={20} class="" /> : ev.allDay || (date && o.date < date && o.endDate > date) ? '終日' : <>{hm(o.date < (date || o.date) ? '00:00' : ev.start)}<small>{o.endDate > (date || o.date) ? '翌日へ' : hm(ev.end)}</small></>}
       </span>
       <span class="bd">
-        <div class="tt">{evTitle(ev)}{isAnniv && annivSuffix(ev, year) ? `（${annivSuffix(ev, year)}）` : ''}</div>
+        <div class="tt">{shift && <span class={'evchip' + (ev.meta && ev.meta.isOff ? ' off' : '')} style={colorVars((ev.meta && ev.meta.color) || (owner && owner.color) || 'blue')} aria-hidden="true">{ev.busy ? '予' : shortTitle(ev)}</span>}{evTitle(ev)}{isAnniv && annivSuffix(ev, year) ? `（${annivSuffix(ev, year)}）` : ''}</div>
         <div class="mt">
           {ev.kind === 'shift' && !ev.allDay && o.endDate > o.date && <span>{timeRange(ev, date, o.date)}</span>}
           {ev.loc && <span><Icon name="pin" size={12} />{ev.loc}</span>}
@@ -754,7 +915,7 @@ export function EvRow({ o, date, people, showDate }) {
           {ev.src === 'icsub' && <span><Icon name="link" size={12} />{(ev.meta && ev.meta.subName) || '購読'}</span>}
         </div>
       </span>
-      {owner && <span class="side-r"><Avatar p={owner} size="sm" /></span>}
+      {owner && !noSide && <span class="side-r"><Avatar p={owner} size="sm" /></span>}
     </button>
   );
 }

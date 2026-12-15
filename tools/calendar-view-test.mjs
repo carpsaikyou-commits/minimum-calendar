@@ -107,22 +107,23 @@ const box = (page, sel) => page.locator(sel).first().boundingBox();
   const tab = await box(page, '.tabbar');
   ok(grid && tab && grid.y + grid.height <= tab.y + 1, `月のカレンダーが下のメニューに隠れない（下端 ${Math.round(grid.y + grid.height)} / メニュー ${Math.round(tab.y)}）`);
   ok(grid && grid.height >= 844 * 0.5, `月のカレンダーが画面の半分以上を使う（高さ ${Math.round(grid.height)}px）`);
-  const rows = await page.$$eval('.wrow', (els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-  ok(rows.length >= 5 && new Set(rows).size === 1, `週の高さがそろっている（${rows.join(',')}）`);
+  // 同じ週のマスは同じ高さ（予定の多い週だけ高くなることがある）
+  const rows = await page.$$eval('.wrow', (els) => els.map((e) => [...e.querySelectorAll('.dcell')].map((c) => Math.round(c.getBoundingClientRect().height))));
+  ok(rows.length >= 5 && rows.every((r) => new Set(r).size === 1), `同じ週のマスの高さがそろっている（${rows.map((r) => r[0]).join(',')}）`);
   // 上部の天気
   ok(await page.isVisible('.wx-strip .wx-row'), 'カレンダーの上に天気を表示');
   const strip = await page.textContent('.wx-strip .wx-row');
   ok(strip.includes('今日') && strip.includes('10°') && strip.includes('%'), `今日の天気・気温・降水確率（${strip.trim()}）`);
   ok((await page.locator('.wx-strip').evaluate((e) => e.getBoundingClientRect().top)) < grid.y, '天気はカレンダーの上');
   // 共有されたシフトは自分の呼び方で表示
-  // 相手の予定・シフトは日付の下に小さく（頭文字＋略した名前）。自分の予定は帯で
+  // 相手のシフトは人ごとの行に（頭文字＋略した名前）。相手の予定は別の帯。自分の予定は帯で
   const orows = await page.$$eval('.orow', (els) => els.map((e) => e.textContent));
   const bars = await page.$$eval('.bar', (els) => els.map((e) => e.textContent));
   ok(orows.some((t) => t === 'は早') && orows.some((t) => t === 'は遅'), `相手の「A番」「C番」を自分の画面では頭文字つきで「早」「遅」と小さく表示（${orows.slice(0, 4).join(' / ')}）`);
   ok(!orows.some((t) => t.includes('A')) && !bars.some((t) => t.includes('A番') || t.includes('早番')), '相手のシフトは帯にせず、「A番」とも出ない');
   ok(orows.some((t) => t.includes('希休')), '呼び方を決めていない記号は、相手の名前を略して表示（希望休→希休）');
-  const ofs = await page.locator('.orow').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-  ok(ofs <= 10.5, `相手の予定は小さな文字（${ofs}px）`);
+  const ofs = await page.locator('.orow .ochip').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  ok(ofs >= 10 && ofs <= 12, `相手のシフトは控えめで、小さすぎない文字（${ofs}px）`);
   // 帯は塗りつぶしで、文字がはっきり読める
   const st = await page.locator('.bar:has-text("会議テスト")').first().evaluate((e) => { const c = getComputedStyle(e); return { bg: c.backgroundColor, fg: c.color, fs: parseFloat(c.fontSize) }; });
   const lum = (c) => { const [r, g, b] = c.match(/\d+/g).map(Number); return (r * 299 + g * 587 + b * 114) / 1000; };
