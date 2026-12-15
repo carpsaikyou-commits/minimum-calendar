@@ -102,8 +102,9 @@ function SettingsSheet(props) {
 
       {me && (
         <>
-          <div class="set-h" style="margin-top:20px">プライバシー</div>
+          <div class="set-h" style="margin-top:20px">共有・プライバシー</div>
           <div class="set-group">
+            <div class="set-row" style="flex-wrap:wrap;gap:8px"><span class="grow" style="min-width:180px"><div class="t">会える時間：仕事の前後の移動時間</div><div class="s">相手と会える時間を計算するときに見込みます</div></span><Seg value={Number(p.travelMin) || 0} onChange={(v) => setPref('travelMin', v)} options={[{ v: 0, l: 'なし' }, { v: 15, l: '15分' }, { v: 30, l: '30分' }, { v: 60, l: '1時間' }]} /></div>
             <div class="set-row" style="flex-direction:column;align-items:stretch">
               <div><div class="t">空き日検索で、共有していない予定をどう使う？</div><div class="s">内容は伝えず「予定あり」かどうかだけに使います</div></div>
               <div class="rows">

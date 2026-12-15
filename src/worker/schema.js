@@ -136,6 +136,17 @@ export const SCHEMA = [
     PRIMARY KEY (owner_id, target_type, target_id)
   )`,
   `CREATE INDEX IF NOT EXISTS shift_shares_target ON shift_shares(target_type, target_id)`,
+  // v9：予定のまとめて共有（すべての予定の内容／予定の有無だけ）。予定は複製せず、ルールだけを保存する
+  `CREATE TABLE IF NOT EXISTS event_rules (
+    owner_id TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    level TEXT NOT NULL DEFAULT 'busy',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (owner_id, target_type, target_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS event_rules_target ON event_rules(target_type, target_id)`,
   // v5：日程調整（候補日と回答。招待リンクはハッシュで照合し、リンク本体は暗号化して主催者だけに見せる）
   `CREATE TABLE IF NOT EXISTS polls (
     id TEXT PRIMARY KEY,
@@ -264,7 +275,7 @@ export const ALTERS = [
   'ALTER TABLE users ADD COLUMN recovery_at INTEGER',
 ];
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 let ensured = false;
 export async function ensureSchema(env) {

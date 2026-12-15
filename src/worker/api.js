@@ -1,4 +1,5 @@
 import * as SS from './shiftshare.js';
+import * as ER from './eventrules.js';
 import { json, fail, readJson, str, parseJ, rateLimit, randomHex, sha256hex, encrypt, decrypt, HttpError } from './util.js';
 import { getSession, createSession, destroySession, sessionCookie, register, login, getUser, publicMe, changePassword, verifyPassword, legacyDataFor, userForSession, USER_COLORS, renewSession, createRecoveryCode, resetWithCode, resetWithToken, requestResetMail, mailConfigured } from './auth.js';
 import { loadCircle, visibleEvents, changedEvents, applyOps } from './events.js';
@@ -231,6 +232,7 @@ export async function handleApi(request, env, url, ctx) {
       env.DB.prepare('DELETE FROM event_shares WHERE event_id IN (SELECT id FROM events WHERE owner_id = ?)').bind(me),
       env.DB.prepare('DELETE FROM events WHERE owner_id = ?').bind(me),
       env.DB.prepare(`DELETE FROM shift_shares WHERE owner_id = ?1 OR (target_type = 'user' AND target_id = ?1)`).bind(me),
+      env.DB.prepare(`DELETE FROM event_rules WHERE owner_id = ?1 OR (target_type = 'user' AND target_id = ?1)`).bind(me),
       env.DB.prepare('DELETE FROM day_marks WHERE user_id = ?').bind(me),
       env.DB.prepare('DELETE FROM push_subs WHERE user_id = ?').bind(me),
       env.DB.prepare('DELETE FROM ics_subs WHERE user_id = ?').bind(me),
@@ -264,6 +266,7 @@ export async function handleApi(request, env, url, ctx) {
       dayMarks: Object.fromEntries(marks.map((m) => [m.date, m.mark])),
       events, removed, full, now, epoch: fresh.epoch,
       shiftShares: { mine: await SS.listMyRules(env, me), incoming: SS.incomingFor(circle) },
+      eventRules: { mine: await ER.listMyEventRules(env, me), incoming: ER.incomingEventRules(circle) },
       polls: await P.listPolls(env, me, circle),
     });
   }
@@ -292,6 +295,18 @@ export async function handleApi(request, env, url, ctx) {
   }
   if (path === '/api/shift-shares' && method === 'DELETE') {
     return json({ mine: await SS.deleteRule(env, me, { type: url.searchParams.get('type'), id: url.searchParams.get('id') }) });
+  }
+  // ---------- 予定のまとめて共有 ----------
+  if (path === '/api/event-rules' && method === 'GET') {
+    const circle = await loadCircle(env, me);
+    return json({ mine: await ER.listMyEventRules(env, me), incoming: ER.incomingEventRules(circle) });
+  }
+  if (path === '/api/event-rules' && method === 'PUT') {
+    const circle = await loadCircle(env, me);
+    return json({ mine: await ER.saveEventRules(env, me, circle, await readJson(request)) });
+  }
+  if (path === '/api/event-rules' && method === 'DELETE') {
+    return json({ mine: await ER.deleteEventRule(env, me, { type: url.searchParams.get('type'), id: url.searchParams.get('id') }) });
   }
   if (path === '/api/events/batch' && method === 'POST') {
     const b = await readJson(request, 2_000_000);

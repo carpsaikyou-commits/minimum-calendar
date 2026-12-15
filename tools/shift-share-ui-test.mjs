@@ -81,6 +81,7 @@ await b.page.screenshot({ path: `${OUT}/s04-partner-month.png` });
 await b.page.click('.dcell[aria-label^="12月15日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 500);
 const m15 = (await b.page.textContent('.meet').catch(() => '')) || '';
 ok(m15.includes('20:00〜24:00') && m15.includes('仕事終わり'), '仕事終わりに会える時間（20:00〜24:00）: ' + m15.replace(/\s+/g, ' ').slice(0, 60));
+ok(m15.includes('次に会えそうな日') && m15.includes('12/16（水） 共通の休み'), '次に会えそうな日の候補（12/16 共通の休み）: ' + (m15.split('次に会えそうな日')[1] || '').slice(0, 40));
 await b.page.evaluate(() => document.querySelector('.meet').scrollIntoView({ block: 'center' }));
 await b.page.screenshot({ path: `${OUT}/s05-meet.png` });
 await b.page.click('.dcell[aria-label^="12月16日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);
@@ -91,6 +92,22 @@ ok(m17.includes('17:00〜22:00'), '夜勤（22:00〜翌7:00）の前の時間を
 await b.page.click('.dcell[aria-label^="12月18日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);
 const m18 = (await b.page.textContent('.meet').catch(() => '')) || '';
 ok(m18.includes('7:00〜24:00'), '夜勤明けの日は朝7時から: ' + m18.replace(/\s+/g, ' ').slice(0, 50));
+// 相手のシフトがまだない月：空いていると決めつけず「未確認」と出す
+await b.page.click('.icon-btn.nav[aria-label="次の月"]'); await wait(b.page, 700);
+await b.page.click('.dcell[aria-label^="1月20日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);
+const mJan = (await b.page.textContent('.meet').catch(() => '')) || '';
+ok(mJan.includes('未確認') && !mJan.includes('〜'), '相手のシフトが未入力の月は「未確認」（空いているとは出さない）: ' + mJan.replace(/\s+/g, ' ').slice(0, 50));
+await b.page.click('.icon-btn.nav[aria-label="前の月"]'); await wait(b.page, 700);
+// 仕事の前後の移動時間を見込む（設定）
+await B.put('/api/settings', { settings: { prefs: { travelMin: 30 } } });
+await b.page.reload({ waitUntil: 'networkidle' }); await wait(b.page, 1500);
+await tab(b.page, 1); await wait(b.page, 700);
+await b.page.click('.dcell[aria-label^="12月15日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 500);
+const mTr = (await b.page.textContent('.meet').catch(() => '')) || '';
+ok(mTr.includes('20:30〜24:00') && mTr.includes('移動30分込み'), '移動時間30分を見込むと 20:30 から: ' + mTr.replace(/\s+/g, ' ').slice(0, 60));
+await B.put('/api/settings', { settings: { prefs: {} } });
+await b.page.reload({ waitUntil: 'networkidle' }); await wait(b.page, 1500);
+await tab(b.page, 1); await wait(b.page, 700);
 // 表示OFF
 await b.page.click('.member-chips .chip:has-text("あおい")'); await wait(b.page, 500);
 ok((await b.page.$$('.orow')).length === 0, '表示をOFFにすると相手のシフトが消える');

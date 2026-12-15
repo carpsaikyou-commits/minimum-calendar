@@ -12,7 +12,7 @@ import { holidayName } from '../../shared/holidays.js';
 import { newEvent, openEvent, eventMenu } from './EventSheet.jsx';
 import { applyTemplate, removeShift, tplTime, confirmFixed, orderedTemplates } from './shiftOps.js';
 import { incoming } from '../lib/shiftShare.js';
-import { commonOffWith, meetSlots, minLabel, sharedOwners } from '../lib/meet.js';
+import { commonOffWith, meetSlots, minLabel, sharedOwners, nextMeet } from '../lib/meet.js';
 
 // カレンダーの表示（最後に使った表示を覚えておく）
 export const VIEWS = [
@@ -698,16 +698,33 @@ function MeetTimes({ date }) {
               <div class="t">{p.name}さんと会える時間</div>
               <div class="s">
                 {r.allDay || r.bothOff ? <b class="co-txt"><Icon name="heart" size={12} stroke={2.4} />一日あいています（共通の休み）</b>
+                  : r.unknown ? <span class="muted">この日のシフト・予定は未確認です</span>
                   : r.busy ? <span class="muted">予定が入っています</span>
-                  : r.slots.length ? r.slots.slice(0, 2).map((x) => <span class="slot num">{minLabel(x.s)}〜{minLabel(x.e)}{x.afterWork && <small>仕事終わり</small>}</span>)
+                  : r.slots.length ? r.slots.slice(0, 2).map((x) => <span class="slot num">{minLabel(x.s)}〜{minLabel(x.e)}{x.afterWork && <small>仕事終わり{r.travel ? `・移動${r.travel}分込み` : ''}</small>}</span>)
                   : <span class="muted">合う時間がありません</span>}
               </div>
+              <NextMeet owner={p.id} date={date} />
             </div>
             {first && <button class="btn xs line" onClick={() => newEvent({ date, start: t(first.s), end: t(Math.min(first.e, first.s + 120)), vis: 'members', members: [p.id] })} aria-label={`${p.name}さんと会える時間を予定に入れる`}><Icon name="plus" size={13} />予定に入れる</button>}
           </div>
         );
       })}
-      <p class="hint" style="margin:6px 2px 0">共有されているシフトと予定から計算しています</p>
+      <p class="hint" style="margin:6px 2px 0">共有されているシフトと予定から計算しています{(S.settings.prefs.travelMin || 0) > 0 ? `（仕事の前後に移動${S.settings.prefs.travelMin}分を見込んでいます）` : ''}</p>
+    </div>
+  );
+}
+
+// 次に会えそうな日（タップでその日を開く）
+function NextMeet({ owner, date }) {
+  const n = useMemo(() => nextMeet(owner, date), [owner, date, S.rev]);
+  if (!n) return null;
+  const md = (d) => `${+parts(d)[1]}/${+parts(d)[2]}（${WD[dow(d)]}）`;
+  const go = (d) => setUi({ cursor: d, selected: d });
+  return (
+    <div class="meet-next">
+      <span class="lb">次に会えそうな日</span>
+      {n.evening && <button class="link-btn" onClick={() => go(n.evening.date)}>{md(n.evening.date)} {minLabel(n.evening.s)}〜 仕事のあと</button>}
+      {n.off && <button class="link-btn" onClick={() => go(n.off)}>{md(n.off)} 共通の休み</button>}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { fail, str, uuid, randomHex, sha256hex, encrypt, decrypt } from './util.js';
 import { unshareUserFromGroup } from './events.js';
 import { pruneAfterLeave, pruneGroup } from './shiftshare.js';
+import { pruneEventRulesAfterLeave, pruneEventRulesGroup } from './eventrules.js';
 import { countsFor, pruneWishesForGroup } from './wishes.js';
 
 export const GROUP_KINDS = ['couple', 'family', 'friends', 'work', 'other'];
@@ -85,6 +86,7 @@ export async function deleteGroup(env, me, groupId) {
     env.DB.prepare('UPDATE invites SET revoked_at = ? WHERE group_id = ? AND revoked_at IS NULL').bind(now, groupId),
   ]);
   await pruneGroup(env, groupId, ids);
+  await pruneEventRulesGroup(env, groupId, ids);
   await pruneWishesForGroup(env, groupId);
   await bumpEpoch(env, ids);
 }
@@ -96,6 +98,7 @@ export async function removeMember(env, groupId, userId) {
   await unshareUserFromGroup(env, userId, groupId);
   await env.DB.prepare('DELETE FROM members WHERE group_id = ? AND user_id = ?').bind(groupId, userId).run();
   await pruneAfterLeave(env, userId, groupId);
+  await pruneEventRulesAfterLeave(env, userId, groupId);
   // 本人が作った招待リンクは無効にする
   await env.DB.prepare('UPDATE invites SET revoked_at = ? WHERE group_id = ? AND created_by = ? AND revoked_at IS NULL').bind(Date.now(), groupId, userId).run();
   const rest = ids.filter((u) => u !== userId);
@@ -104,6 +107,7 @@ export async function removeMember(env, groupId, userId) {
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM event_shares WHERE target_type = 'group' AND target_id = ?`).bind(groupId),
       env.DB.prepare(`DELETE FROM shift_shares WHERE target_type = 'group' AND target_id = ?`).bind(groupId),
+      env.DB.prepare(`DELETE FROM event_rules WHERE target_type = 'group' AND target_id = ?`).bind(groupId),
       env.DB.prepare('DELETE FROM invites WHERE group_id = ?').bind(groupId),
       env.DB.prepare('DELETE FROM cal_groups WHERE id = ?').bind(groupId),
     ]);

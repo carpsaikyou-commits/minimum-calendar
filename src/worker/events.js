@@ -3,6 +3,7 @@ import { fail, str, parseJ, uuid } from './util.js';
 import { isDate, isTime, addDays, diffDays } from '../shared/dates.js';
 import { validRrule } from '../shared/recur.js';
 import { rulesForViewer, shiftRuleAccess, mergeAccess, presentShift } from './shiftshare.js';
+import { eventRulesForViewer, eventRuleAccess, ruleTarget } from './eventrules.js';
 
 const KINDS = ['event', 'shift', 'anniv'];
 const VIS = ['private', 'groups', 'members'];
@@ -52,7 +53,9 @@ export async function loadCircle(env, userId) {
   }
   // シフトの共有ルール（自分または自分のグループに向けたもの）
   const shiftRules = await rulesForViewer(env, userId, [...roles.keys()]);
-  return { userId, roles, groupMembers, coMembers, shiftRules };
+  // 予定のまとめて共有（自分または自分のグループに向けたもの）
+  const eventRules = await eventRulesForViewer(env, userId, [...roles.keys()]);
+  return { userId, roles, groupMembers, coMembers, shiftRules, eventRules };
 }
 
 export async function sharesFor(env, ids) {
@@ -74,8 +77,9 @@ export async function sharesFor(env, ids) {
 // ある予定が viewer から見えるか（予定ごとの共有と、シフトの共有ルールの両方を見る）
 export function access(ev, shares, circle) {
   const base = shareAccess(ev, shares, circle);
-  if (ev.owner_id === circle.userId || ev.kind !== 'shift' || ev.deleted_at) return base;
-  return mergeAccess(base, shiftRuleAccess(ev, circle));
+  if (ev.owner_id === circle.userId || ev.deleted_at) return base;
+  if (ev.kind === 'shift') return mergeAccess(base, shiftRuleAccess(ev, circle));
+  return mergeAccess(base, eventRuleAccess(ev, circle));
 }
 
 // 予定ごとの共有（event_shares）による判定
@@ -149,7 +153,12 @@ export function present(row, acc, cats) {
   e.canEdit = acc.level === 'edit';
   const c = cats.get(e.owner)?.get(e.cat);
   if (c) e.catInfo = c;
-  if (e.meta) e.meta = { tpl: undefined, short: e.meta.short, color: e.meta.color, isOff: e.meta.isOff, brk: e.meta.brk, annivType: e.meta.annivType, baseYear: e.meta.baseYear, url: e.meta.url, meet: e.meta.meet, check: e.meta.check, geo: e.meta.geo };
+  const hide = Array.isArray(e.meta && e.meta.hide) ? e.meta.hide : [];
+  if (e.meta) e.meta = { tpl: undefined, short: e.meta.short, color: e.meta.color, isOff: e.meta.isOff, brk: e.meta.brk, annivType: e.meta.annivType, baseYear: e.meta.baseYear, url: e.meta.url, meet: e.meta.meet, check: e.meta.check, geo: e.meta.geo, hide: hide.length ? hide : undefined };
+  // 持ち主が「見せない」にした項目は、共有相手には送らない（メモ／場所・集合場所・地域）
+  if (hide.includes('memo')) e.memo = '';
+  if (hide.includes('loc')) { e.loc = ''; if (e.meta) { e.meta.meet = undefined; e.meta.geo = undefined; } }
+  if (acc.byRule) e.viaRule = true;
   return e;
 }
 
@@ -172,6 +181,14 @@ export async function visibleEvents(env, circle) {
       `SELECT * FROM events WHERE owner_id IN (SELECT value FROM json_each(?)) AND kind = 'shift' AND deleted_at IS NULL`
     ).bind(JSON.stringify([...circle.shiftRules.keys()])).all()).results;
     for (const r of rows) if (!seen.has(r.id)) shared.push(r);
+  }
+  // 予定のまとめて共有で見られる相手の予定（シフト以外）
+  if (circle.eventRules && circle.eventRules.size) {
+    const seen = new Set(shared.map((r) => r.id));
+    const rows = (await env.DB.prepare(
+      `SELECT * FROM events WHERE owner_id IN (SELECT value FROM json_each(?)) AND kind IN ('event', 'anniv') AND deleted_at IS NULL`
+    ).bind(JSON.stringify([...circle.eventRules.keys()])).all()).results;
+    for (const r of rows) if (!seen.has(r.id) && ruleTarget(r)) shared.push(r);
   }
   const all = own.concat(shared);
   const shares = await sharesFor(env, all.map((r) => r.id));
@@ -203,7 +220,7 @@ export async function changedEvents(env, circle, since) {
     }
     // 一度も共有されていない他人の予定については何も伝えない（更新の有無も知らせない）
     const sh = shares.get(r.id) || [];
-    const ruled = r.kind === 'shift' && circle.shiftRules.has(r.owner_id);
+    const ruled = r.kind === 'shift' ? circle.shiftRules.has(r.owner_id) : !!(circle.eventRules && circle.eventRules.has(r.owner_id));
     if (!sh.length && !ruled) continue;
     if (r.deleted_at) { removed.push(r.id); continue; }
     const acc = access(r, sh, circle);
@@ -248,6 +265,8 @@ function cleanEvent(inp, me) {
   // シフト：休憩（分）と、このシフトは共有しない設定
   if (meta.brk != null) { const b = Math.round(Number(meta.brk)); if (Number.isFinite(b) && b > 0 && b <= 600) m.brk = b; }
   if (meta.noShare) m.noShare = true;
+  // 共有しても相手に見せない項目（メモ・場所）
+  if (Array.isArray(meta.hide)) { const h = [...new Set(meta.hide.filter((k) => k === 'memo' || k === 'loc'))]; if (h.length) m.hide = h; }
   if (meta.baseYear && Number(meta.baseYear) > 1900 && Number(meta.baseYear) < 2200) m.baseYear = Number(meta.baseYear);
   // 予定の場所の地域（天気用。市区町村程度の位置）
   if (meta.geo && typeof meta.geo === 'object') {
@@ -361,8 +380,15 @@ export async function applyOps(env, me, ops) {
         e.notify = parseJ(row.notify, []);
         // 編集できるメンバーは、URL・集合場所・持ち物リストも変えられる（それ以外の付加情報は持ち主のまま）
         const own = parseJ(row.meta, {});
-        if (row.kind !== 'shift') for (const k of ['url', 'meet', 'check']) { if (e.meta[k] !== undefined) own[k] = e.meta[k]; else delete own[k]; }
+        const hidden = Array.isArray(own.hide) ? own.hide : [];
+        if (row.kind !== 'shift') for (const k of ['url', 'meet', 'check']) {
+          if (k === 'meet' && hidden.includes('loc')) continue; // 見せていない集合場所は、持ち主の内容のまま
+          if (e.meta[k] !== undefined) own[k] = e.meta[k]; else delete own[k];
+        }
         e.meta = own;
+        // 見せていないメモ・場所は、編集した人には見えていないので、持ち主の内容をそのまま残す
+        if (hidden.includes('memo')) e.memo = row.memo || null;
+        if (hidden.includes('loc')) e.loc = row.location || null;
         e.src = row.source;
         stmts.push(...upsertStatements(env, e, row.owner_id, me, now, row.created_at));
         if (row.kind !== 'shift' && !row.deleted_at && changedWhen(row, e)) notices.push({ type: 'change', row, e, shares: liveShares(shares.get(row.id)) });

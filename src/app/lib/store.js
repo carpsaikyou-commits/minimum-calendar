@@ -26,6 +26,7 @@ export const S = {
   invites: [],
   dayMarks: {},
   shiftShares: { mine: [], incoming: [] }, // シフトの共有ルール（自分→相手、相手→自分）
+  eventRules: { mine: [], incoming: [] }, // 予定のまとめて共有（自分→相手、相手→自分）
   polls: [], // 日程調整（自分がつくった・自分に届いた）
   since: 0,
   epoch: 0,
@@ -80,7 +81,7 @@ function writeNow() {
   const ok = S.me
     // settingsDirty：サーバーへまだ送っていない設定の変更がある（次に開いたときに送る）
     // settingsLoaded：サーバーの設定を一度でも受け取ったか。settingsPending：受け取る前に端末で変えた設定（受け取った後に重ねる）
-    ? writeLS(LS.acct, { me: S.me, settings: S.settings, settingsDirty, settingsLoaded, settingsPending, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, polls: S.polls, since: S.since, epoch: S.epoch, config: S.config })
+    ? writeLS(LS.acct, { me: S.me, settings: S.settings, settingsDirty, settingsLoaded, settingsPending, events: S.events, groups: S.groups, invites: S.invites, dayMarks: S.dayMarks, shiftShares: S.shiftShares, eventRules: S.eventRules, polls: S.polls, since: S.since, epoch: S.epoch, config: S.config })
     : writeLS(LS.guest, { settings: S.settings, events: S.events, dayMarks: S.dayMarks });
   if (!ok) toast('端末の保存容量が足りません', { error: true });
 }
@@ -349,6 +350,7 @@ export function pull(full = false) {
       S.invites = d.invites || [];
       S.dayMarks = d.dayMarks || {};
       if (d.shiftShares) S.shiftShares = d.shiftShares;
+      if (d.eventRules) S.eventRules = d.eventRules;
       if (d.polls) S.polls = d.polls;
       if (d.full) {
         const map = {};
@@ -470,6 +472,7 @@ function loadAccountCache(acct) {
   S.invites = acct.invites || [];
   S.dayMarks = acct.dayMarks || {};
   S.shiftShares = acct.shiftShares || { mine: [], incoming: [] };
+  S.eventRules = acct.eventRules || { mine: [], incoming: [] };
   S.polls = acct.polls || [];
   S.since = acct.since || 0;
   S.epoch = acct.epoch || 0;
@@ -538,6 +541,7 @@ async function enterAccount(me, { keepGuest } = {}) {
     S.events = {};
     S.groups = [];
     S.shiftShares = { mine: [], incoming: [] };
+    S.eventRules = { mine: [], incoming: [] };
     S.polls = [];
     S.since = 0;
     S.epoch = 0;
@@ -597,6 +601,7 @@ export async function logout() {
   settingsPending = null;
   clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
+  S.eventRules = { mine: [], incoming: [] };
   S.polls = [];
   loadGuest();
   S.since = 0;
@@ -615,6 +620,7 @@ export function forgetAccount() {
   settingsPending = null;
   clearTimeout(settingsTimer);
   S.shiftShares = { mine: [], incoming: [] };
+  S.eventRules = { mine: [], incoming: [] };
   S.polls = [];
   loadGuest();
   emit();

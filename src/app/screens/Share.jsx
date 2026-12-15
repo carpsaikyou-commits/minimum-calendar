@@ -12,7 +12,8 @@ import { holidayName } from '../../shared/holidays.js';
 import { newEvent } from './EventSheet.jsx';
 import { openAuth } from './Auth.jsx';
 import { openShiftShare } from './ShiftShare.jsx';
-import { ruleShares } from '../lib/shiftShare.js';
+import { ruleShares, myRules, targetInfo, levelLabel } from '../lib/shiftShare.js';
+import { openEventShare, myEventRules, evLevelLabel } from './EventShare.jsx';
 import { PollSection, openPollCreate } from './Poll.jsx';
 import { openWishes } from './Wishes.jsx';
 
@@ -69,6 +70,7 @@ export function ShareScreen() {
           <div class="btn-row" style="margin-top:14px"><button class="btn primary" onClick={() => openSheet(CreateGroupSheet, {})}><Icon name="plus" size={18} />グループをつくる</button></div>
         </div>
       )}
+      {S.groups.length > 0 && <BulkShareCard />}
       <PollSection />
       <div class="sec"><h2>あなたの空き状況</h2></div>
       <div class="card" style="padding:4px 14px">
@@ -82,6 +84,33 @@ export function ShareScreen() {
       </div>
       <p class="hint" style="margin:14px 6px 0"><Icon name="lock" size={13} /> 共有した予定は、選んだグループ・メンバーにだけ表示されます。ほかのグループに見えることはありません。</p>
     </div>
+  );
+}
+
+// ---------- まとめて共有（予定・シフト）：ルールだけを保存し、相手は本人のデータを参照する ----------
+function ruleLine(rules, label) {
+  if (!rules.length) return 'まだ共有していません（予定ごとに選んだ相手にだけ見えます）';
+  return rules.map((r) => { const t = targetInfo(r); return t ? `${t.name}（${label(r.level)}）` : null; }).filter(Boolean).join('・');
+}
+function BulkShareCard() {
+  const ev = myEventRules();
+  const sh = myRules();
+  return (
+    <>
+      <div class="sec"><h2>まとめて共有</h2></div>
+      <div class="card rows bulk-share">
+        <button class="rowi" onClick={() => openEventShare({})} aria-label={`予定をまとめて共有：${ruleLine(ev, evLevelLabel)}`}>
+          <span class="ibox sm" style="background:var(--rs-bg);color:var(--rs)"><Icon name="cal" size={17} /></span>
+          <span class="grow"><div class="ttl">予定</div><div class="sub">{ruleLine(ev, evLevelLabel)}</div></span>
+          <Icon name="right" size={18} class="muted" />
+        </button>
+        <button class="rowi" onClick={() => openShiftShare({})} aria-label={`シフトをまとめて共有：${ruleLine(sh, levelLabel)}`}>
+          <span class="ibox sm" style="background:var(--save-bg);color:var(--save)"><Icon name="briefcase" size={17} /></span>
+          <span class="grow"><div class="ttl">シフト</div><div class="sub">{ruleLine(sh, levelLabel)}</div></span>
+          <Icon name="right" size={18} class="muted" />
+        </button>
+      </div>
+    </>
   );
 }
 

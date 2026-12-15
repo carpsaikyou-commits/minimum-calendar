@@ -55,9 +55,11 @@ export async function notifyChanges(env, me, notices) {
       const after = when(e.date, e.start, e.allDay);
       const parts2 = [];
       if (before !== after) parts2.push(`${before} → ${after}`);
-      if ((row.location || '') !== (e.loc || '')) parts2.push(`場所：${e.loc || 'なし'}`);
+      // 場所を見せない予定は、お知らせにも場所を書かない
+      const hideLoc = Array.isArray(e.meta && e.meta.hide) && e.meta.hide.includes('loc');
+      if (!hideLoc && (row.location || '') !== (e.loc || '')) parts2.push(`場所：${e.loc || 'なし'}`);
       if (row.title !== e.title) parts2.push(`「${row.title}」→「${e.title}」`);
-      data = { title: '予定が変更されました', body: `${actor}さんが「${e.title}」を変更：${parts2.join('、')}`, url: `/?d=${e.date}&e=${row.id}`, tag: 'chg-' + row.id };
+      data = { title: '予定が変更されました', body: parts2.length ? `${actor}さんが「${e.title}」を変更：${parts2.join('、')}` : `${actor}さんが「${e.title}」を変更しました`, url: `/?d=${e.date}&e=${row.id}`, tag: 'chg-' + row.id };
     }
     for (const u of ok) { try { await sendToUser(env, u, data); } catch {} }
   }

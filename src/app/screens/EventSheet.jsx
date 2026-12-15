@@ -10,6 +10,7 @@ import { rruleLabel } from '../../shared/recur.js';
 import { EventWeather, MapLink } from './Weather.jsx';
 import { openEventReader } from './EventReader.jsx';
 import { get, post, put, del } from '../lib/api.js';
+import { PartnerPreview, myEventRules, ruleNames } from './EventShare.jsx';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -405,6 +406,7 @@ export function EventEditor(props) {
               </div>
             ) : <p class="hint">同じグループのメンバーがいると選べます。</p>
           )}
+          {ev.kind !== 'shift' && <SharePrivacy ev={ev} set={set} />}
         </div>
       )}
 
@@ -524,6 +526,9 @@ export function EventDetail(props) {
     deleteEvents([ev.id]);
   };
   const share = mine && ev.vis !== 'private' ? (ev.vis === 'groups' ? (ev.groups || []).map(groupById).filter(Boolean).map((g) => g.name).join('・') : 'メンバー') : '';
+  const bulk = mine && (ev.kind === 'event' || ev.kind === 'anniv') && !(ev.meta && ev.meta.noShare) ? ruleNames() : [];
+  const hidden = mine && ev.meta && ev.meta.hide && ev.meta.hide.length ? ev.meta.hide.map((k) => (k === 'loc' ? '場所' : 'メモ')).join('・') : '';
+  const shareText = [ev.vis !== 'private' ? `共有：${share || '―'}` : '', bulk.length ? `まとめて共有：${bulk.join('・')}` : ''].filter(Boolean).join('／') || '自分だけ';
   return (
     <Sheet {...props} title={evTitle(ev) || '（タイトルなし）'} label="予定の詳細" footer={
       <>
@@ -535,7 +540,7 @@ export function EventDetail(props) {
       <div class="rows">
         <div class="rowi"><span class="ibox" style={{ '--cbg': c.bg, '--cink': c.ink }}><Icon name="cal" size={20} /></span>
           <div class="grow"><div class="ttl">{dayLabel(d)}{ev.endDate && ev.endDate !== ev.date ? ` 〜 ${dayLabel(addDays(d, diffDays(ev.date, ev.endDate)))}` : ''}</div><div class="sub">{timeRange(ev, null, d)}{ev.rrule ? `・${rruleLabel(ev.rrule)}` : ''}{ev.kind === 'shift' && !ev.allDay && ev.meta && ev.meta.brk > 0 ? `・休憩${brkLabel(ev.meta.brk)}（実働 ${minutesLabel(shiftMinutes(ev))}）` : ''}</div></div></div>
-        {!mine && owner && <div class="rowi"><Avatar p={owner} /><div class="grow"><div class="ttl">{owner.name}さんの予定</div>{via.length > 0 && <div class="sub">{via.map((g) => g.name).join('・')} で共有</div>}</div></div>}
+        {!mine && owner && <div class="rowi"><Avatar p={owner} /><div class="grow"><div class="ttl">{owner.name}さんの予定</div>{via.length > 0 ? <div class="sub">{via.map((g) => g.name).join('・')} で共有{ev.viaRule ? '（まとめて共有）' : ''}</div> : ev.viaRule ? <div class="sub">まとめて共有</div> : null}</div></div>}
         {!mine && owner && ev.kind === 'shift' && !ev.busy && shiftCode(ev) && <ShiftNameRow ev={ev} owner={owner} />}
         {ext && <div class="rowi"><span class="ibox"><Icon name="link" size={20} /></span><div class="grow"><div class="ttl">外部カレンダーから取り込んだ予定</div><div class="sub">{(ev.meta && ev.meta.subName) || '購読カレンダー'}・ここでは編集できません</div></div></div>}
         {ev.busy && <div class="rowi"><span class="ibox"><Icon name="lock" size={20} /></span><div class="grow"><div class="sub">内容は共有されていません</div></div></div>}
@@ -547,7 +552,7 @@ export function EventDetail(props) {
         {ev.meta && ev.meta.url && !ev.busy && <div class="rowi"><span class="ibox"><Icon name="link" size={20} /></span><div class="grow" style="min-width:0"><a class="ev-url" href={ev.meta.url} target="_blank" rel="noopener noreferrer">{ev.meta.url.replace(/^https?:\/\//, '').slice(0, 80)}</a></div></div>}
         {ev.memo && <div class="rowi"><span class="ibox"><Icon name="note" size={20} /></span><div class="grow" style="white-space:pre-wrap;overflow-wrap:anywhere">{ev.memo}</div></div>}
         {ev.meta && ev.meta.check && ev.meta.check.length > 0 && !ev.busy && <CheckList ev={ev} canEdit={canEdit} />}
-        {mine && <div class="rowi"><span class="ibox"><Icon name={ev.vis === 'private' ? 'lock' : 'users'} size={20} /></span><div class="grow"><div class="sub">{ev.vis === 'private' ? '自分だけ' : `共有：${share || '―'}`}{(ev.notify || []).length ? `・通知 ${(ev.notify || []).map((n) => notifyLabel(n, ev.allDay)).join('、')}` : ''}</div></div></div>}
+        {mine && <div class="rowi"><span class="ibox"><Icon name={shareText === '自分だけ' ? 'lock' : 'users'} size={20} /></span><div class="grow"><div class="sub">{shareText}{hidden && shareText !== '自分だけ' ? `（${hidden}は見せない）` : ''}{(ev.notify || []).length ? `・通知 ${(ev.notify || []).map((n) => notifyLabel(n, ev.allDay)).join('、')}` : ''}</div></div></div>}
       </div>
       {S.me && !ev.busy && !ext && ev.kind !== 'shift' && ev.vis && ev.vis !== 'private' && !String(ev.id).startsWith('local') && <Social ev={ev} />}
     </Sheet>
@@ -673,3 +678,37 @@ function Social({ ev }) {
   );
 }
 const cmTime = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+// ---------- 共有の細かい設定：まとめて共有に含めるか・メモや場所を見せるか・相手の画面での見え方 ----------
+function SharePrivacy({ ev, set }) {
+  const meta = ev.meta || {};
+  const rules = myEventRules();
+  const inRules = rules.length > 0 && !meta.noShare;
+  const fullRule = inRules && rules.some((r) => r.level === 'full');
+  const perFull = (ev.vis === 'groups' && ev.groups.some((g) => !ev.busyGroups.includes(g))) || (ev.vis === 'members' && ev.members.length && ev.detail !== 'busy');
+  const perBusy = (ev.vis === 'groups' && ev.busyGroups.length > 0) || (ev.vis === 'members' && ev.members.length && ev.detail === 'busy');
+  const shown = perFull || (fullRule && ev.detail !== 'busy');
+  const anyShare = shown || perBusy || inRules;
+  const hide = meta.hide || [];
+  const setMeta = (p) => { const m = { ...meta, ...p }; for (const k of Object.keys(p)) if (p[k] === undefined || p[k] === false) delete m[k]; set({ meta: m }); };
+  const toggleHide = (k, show) => { const h = show ? hide.filter((x) => x !== k) : [...new Set([...hide, k])]; setMeta({ hide: h.length ? h : undefined }); };
+  if (!anyShare && !rules.length) return null;
+  return (
+    <div class="share-privacy">
+      {rules.length > 0 && (
+        <label class="rowi" style="min-height:44px;border:0;padding:8px 2px 0">
+          <span class="grow"><div class="small"><b>まとめて共有に含める</b></div><div class="sub">{meta.noShare ? 'この予定は、まとめて共有に含めていません' : `${rules.map((r) => { const n = ruleNames([r])[0]; return n ? `${n}（${r.level === 'full' ? '内容まで' : '予定の有無だけ'}）` : ''; }).filter(Boolean).join('・')}に共有中${ev.vis === 'private' ? '。「自分だけ」でも、この相手には見えます' : ''}`}</div></span>
+          <Switch checked={!meta.noShare} onChange={(v) => setMeta({ noShare: v ? undefined : true })} label="まとめて共有に含める" />
+        </label>
+      )}
+      {shown && ev.loc && (
+        <label class="rowi" style="min-height:44px;border:0;padding:4px 2px 0"><span class="grow small">場所を見せる</span><Switch checked={!hide.includes('loc')} onChange={(v) => toggleHide('loc', v)} label="場所を見せる" /></label>
+      )}
+      {shown && ev.memo && (
+        <label class="rowi" style="min-height:44px;border:0;padding:4px 2px 0"><span class="grow small">メモを見せる</span><Switch checked={!hide.includes('memo')} onChange={(v) => toggleHide('memo', v)} label="メモを見せる" /></label>
+      )}
+      {anyShare && <PartnerPreview ev={ev} level={shown ? 'full' : 'busy'} />}
+      {anyShare && shown && perBusy && <p class="hint" style="margin:6px 2px 0">「予定ありのみ」にした相手には、予定名や場所は見えません。</p>}
+    </div>
+  );
+}

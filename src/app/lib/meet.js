@@ -118,14 +118,36 @@ export function meetSlots(owner, date) {
   if (you.level === 'off') {
     return me.off && you.off ? { allDay: true, slots: [], note: '休みの日だけ共有されています' } : null;
   }
-  if (!you.known) return null; // 相手のその月のシフトがわからない日は出さない
+  // 相手のその月のシフトがわからない日は、空いていると決めつけず「未確認」と伝える
+  if (!you.known) return { slots: [], unknown: true };
   if (me.allBusy || you.allBusy) return { slots: [], busy: true };
-  const busy = [...me.work, ...me.busy, ...you.work, ...you.busy];
-  const ends = [...me.work, ...you.work].map(([, e]) => e).filter((e) => e < DAY);
+  // 仕事の前後の移動時間（設定）を見込む
+  const tr = Math.max(0, Math.min(120, Number(S.settings && S.settings.prefs && S.settings.prefs.travelMin) || 0));
+  const pad = ([s, e]) => [Math.max(0, s - tr), Math.min(DAY, e + tr)];
+  const work = [...me.work, ...you.work].map(pad);
+  const busy = [...work, ...me.busy, ...you.busy];
+  const ends = work.map(([, e]) => e).filter((e) => e < DAY);
   const slots = gaps(busy, DAY_START, DAY).filter(([s, e]) => e - s >= MIN_SLOT).map(([s, e]) => ({ s, e, afterWork: ends.includes(s) }))
     .sort((a, b) => b.afterWork - a.afterWork || a.s - b.s); // 仕事終わりの時間帯を先に
   const bothOff = me.off && you.off && !busy.length;
-  return { slots, bothOff, afterWork: slots.some((x) => x.afterWork), meWorking: me.working, youWorking: you.working };
+  return { slots, bothOff, afterWork: slots.some((x) => x.afterWork), meWorking: me.working, youWorking: you.working, travel: tr };
+}
+
+// 次に会えそうな日（明日から45日先まで）：共通の休みを優先し、それより前に仕事のあと2時間以上会える日があれば併せて返す。
+// 相手のシフトがわからない日は候補にしない（空いていると決めつけない）
+export function nextMeet(owner, from, days = 45) {
+  let evening = null;
+  for (let i = 1; i <= days; i++) {
+    const d = addDays(from, i);
+    const r = meetSlots(owner, d);
+    if (!r || r.unknown || r.busy) continue;
+    if (r.allDay || r.bothOff) return { off: d, evening };
+    if (!evening) {
+      const x = (r.slots || []).find((v) => v.afterWork && v.e - v.s >= 120);
+      if (x) evening = { date: d, s: x.s, e: x.e };
+    }
+  }
+  return evening ? { off: null, evening } : null;
 }
 
 export const minLabel = (m) => (m >= DAY ? '24:00' : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`);
