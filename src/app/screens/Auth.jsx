@@ -4,6 +4,10 @@ import { Icon } from '../icons.jsx';
 import { S, login, register, resetPassword, guestEventCount, uploadGuestData, updateSettings, setUi, toast, emit } from '../lib/store.js';
 import { post } from '../lib/api.js';
 import { Sheet, openSheet, closeSheet, Seg, confirmDialog, copyText, CHARA_OK, CHARA_WAVE } from '../ui.jsx';
+import { isMine } from '../lib/cal.js';
+import { W } from '../lib/weather.js';
+import { newEvent } from './EventSheet.jsx';
+import { openRegion } from './Weather.jsx';
 
 export function openAuth(opts = {}) { openSheet(AuthSheet, opts); }
 
@@ -178,35 +182,71 @@ function ForgotSheet(props) {
 }
 
 // ---------- はじめての説明 ----------
-const SLIDES = [
-  { img: CHARA_WAVE, t: '大切な人と、時間を共有する。', d: '恋人・家族・友達・職場の人と、予定をかんたんに共有できるカレンダーです。' },
-  { img: CHARA_OK, t: 'シフトはワンタップで', d: '日付を選んでテンプレートをタップするだけ。シフト表の写真から1か月分をまとめて登録することもできます。' },
-  { img: CHARA_WAVE, t: 'みんなの空き日がわかる', d: '予定ごとに見せる相手を選べます。グループのみんなが空いている日も、すぐにさがせます。' },
-];
-export function openTutorial() { openSheet(Tutorial, {}); }
+// 1枚目：どんなアプリか（ログインなしで使えること・その注意）
+// 2枚目：はじめにやること（5つ）。どれも飛ばせる。設定の「はじめの説明をもう一度見る」からいつでも開ける
+export function openTutorial(opts = {}) { openSheet(Tutorial, opts); }
+const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = () => /Android/.test(navigator.userAgent);
+function firstSteps() {
+  const evs = Object.values(S.events).filter((e) => isMine(e) && !e.deleted);
+  return [
+    { k: 'event', t: '予定を登録する', s: '右下の＋から。文章や写真から読み取ることもできます', done: evs.some((e) => e.kind !== 'shift'), go: () => newEvent() },
+    { k: 'shift', t: 'シフトを入力する', s: '日付を選んでワンタップ。シフト表の写真から1か月分も入れられます', done: evs.some((e) => e.kind === 'shift'), go: () => setUi({ tab: 'shift' }) },
+    { k: 'share', t: '家族や恋人と共有する', s: S.me ? 'グループを作って招待します。見せる範囲は自分で選べます' : '共有にはアカウントの登録（無料）が必要です', done: S.groups.length > 0, go: () => (S.me ? setUi({ tab: 'share' }) : openAuth({ mode: 'register' })) },
+    { k: 'weather', t: '天気を表示する', s: '地域を選ぶと、カレンダーの上に天気が出ます。現在地を追い続けることはありません', done: !!W.region, go: () => openRegion() },
+    { k: 'home', t: 'ホーム画面に追加する', s: isIOS() ? 'Safariの共有ボタンから「ホーム画面に追加」。iPhoneの通知は、追加したアプリで使えます' : isAndroid() ? 'ブラウザのメニューから「ホーム画面に追加」または「アプリをインストール」' : 'スマホのブラウザで開くと、ホーム画面に追加できます', done: standalone(), go: null },
+  ];
+}
 function Tutorial(props) {
-  const [i, setI] = useState(0);
-  const s = SLIDES[i];
+  const [i, setI] = useState(props.page || 0);
   const finish = (next) => {
     localStorage.setItem('mc2_onboarded', '1');
     updateSettings({ onboarded: true });
     closeSheet();
     if (next === 'login') setTimeout(() => openAuth({ mode: 'register' }), 240);
-    if (next === 'shift') setUi({ tab: 'shift' });
+    if (typeof next === 'function') setTimeout(next, 240);
   };
-  const last = i === SLIDES.length - 1;
+  const steps = firstSteps();
+  const nDone = steps.filter((x) => x.done).length;
+  const footer = i === 0
+    ? <><button class="btn ghost" onClick={() => finish()}>スキップ</button><button class="btn primary" onClick={() => setI(1)}>次へ</button></>
+    : S.me ? <button class="btn primary" onClick={() => finish()}>はじめる</button>
+      : <><button class="btn" onClick={() => finish()}>ログインせずに使う</button><button class="btn primary" onClick={() => finish('login')}>登録してはじめる</button></>;
   return (
-    <Sheet {...props} noHead label="使い方" onClose={() => finish()} footer={last ? (
-      S.me ? <button class="btn primary" onClick={() => finish('shift')}>はじめる</button>
-        : <><button class="btn" onClick={() => finish()}>ログインせずに使う</button><button class="btn primary" onClick={() => finish('login')}>登録してはじめる</button></>
-    ) : <><button class="btn ghost" onClick={() => finish()}>スキップ</button><button class="btn primary" onClick={() => setI(i + 1)}>次へ</button></>}>
-      <div class="tut">
-        <img src={s.img} alt="" />
-        <h2>{s.t}</h2>
-        <p>{s.d}</p>
-        <div class="dots">{SLIDES.map((_, j) => <i class={j === i ? 'on' : ''} />)}</div>
-        <a class="tut-guide" href="/guide/" onClick={() => { localStorage.setItem('mc2_onboarded', '1'); updateSettings({ onboarded: true }); }}><Icon name="film" size={15} />動画で見る（1分半）</a>
-      </div>
+    <Sheet {...props} noHead label="使い方" onClose={() => finish()} footer={footer}>
+      {i === 0 ? (
+        <div class={'tut' + (S.me ? '' : ' has-guest')}>
+          <img src={CHARA_WAVE} alt="" />
+          <h2>大切な人と、時間を共有する。</h2>
+          <p>シフトと予定をひとつにまとめて、恋人・家族・友達・職場の人と、見せる範囲を選んで共有できるカレンダーです。</p>
+          {!S.me && (
+            <div class="tut-guest">
+              <b>ログインしなくても使えます</b>
+              <ul>
+                <li>予定とシフトは、この端末（このブラウザ）だけに保存されます</li>
+                <li>機種変更やブラウザのデータ削除をすると、引き継げません</li>
+                <li>あとで登録すると、この端末の予定をそのままアカウントに移せます</li>
+                <li>共有・通知・写真からの読み取りは、登録（無料）してから使えます</li>
+              </ul>
+            </div>
+          )}
+          <div class="dots"><i class="on" /><i /></div>
+          <a class="tut-guide" href="/guide/" onClick={() => { localStorage.setItem('mc2_onboarded', '1'); updateSettings({ onboarded: true }); }}><Icon name="film" size={15} />動画で見る</a>
+        </div>
+      ) : (
+        <div class="tut tut-steps">
+          <h2>はじめにやること</h2>
+          <p>{nDone ? `5つのうち${nDone}つ済んでいます。` : ''}気になるものから。あとからでも大丈夫です。</p>
+          <ol class="fs-list">
+            {steps.map((x, n) => {
+              const body = <><span class={'fs-n' + (x.done ? ' done' : '')} aria-hidden="true">{x.done ? <Icon name="check" size={15} /> : n + 1}</span><span class="grow"><b>{x.t}</b>{x.done && <span class="sr">（済み）</span>}<span class="sub">{x.s}</span></span>{x.go && <Icon name="right" size={18} class="muted" />}</>;
+              return <li class={x.done ? 'done' : ''}>{x.go ? <button type="button" class="fs-row" onClick={() => finish(x.go)}>{body}</button> : <div class="fs-row">{body}</div>}</li>;
+            })}
+          </ol>
+          <div class="dots"><i /><i class="on" /></div>
+        </div>
+      )}
     </Sheet>
   );
 }

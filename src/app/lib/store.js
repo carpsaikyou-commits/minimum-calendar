@@ -222,6 +222,14 @@ async function pushSettings() {
   }
 }
 
+// 印のない日にだけ印を足す（ログイン前のデータの移行・バックアップからの復元）。足した日数を返す
+export async function addDayMarks(marks) {
+  const by = { free: [], busy: [] };
+  for (const [d, m] of Object.entries(marks || {})) if (isDate(d) && by[m] && !S.dayMarks[d]) by[m].push(d);
+  for (const m of ['free', 'busy']) for (let i = 0; i < by[m].length; i += 62) await setDayMarks(by[m].slice(i, i + 62), m);
+  return by.free.length + by.busy.length;
+}
+
 export async function setDayMarks(dates, mark) {
   for (const d of dates) { if (mark) S.dayMarks[d] = mark; else delete S.dayMarks[d]; }
   persist();
@@ -587,6 +595,8 @@ export async function uploadGuestData() {
     if (Object.keys(patch).length) updateSettings(patch);
   }
   if (evs.length) saveEvents(evs.map((e) => ({ ...e, vis: 'private', groups: [], members: [] })), { undo: false, quiet: true, dedupeDay: false });
+  // 空き日・予定ありの印：アカウント側にまだ印がない日だけ移す（すでにある印は上書きしない）
+  await addDayMarks(g.dayMarks);
   writeLS(LS.guest, { settings: g.settings, events: {}, dayMarks: g.dayMarks || {} });
   await syncNow();
   return evs.length;

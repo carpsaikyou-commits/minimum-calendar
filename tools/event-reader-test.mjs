@@ -22,6 +22,7 @@ await call('POST', '/api/register', { email: `er-${rnd}@example.com`, password: 
 const dupId = `dup${rnd}xx`;
 await call('POST', '/api/events/batch', { ops: [{ op: 'upsert', event: { id: dupId, kind: 'event', title: '忘年会', date: '2026-12-20', endDate: '2026-12-20', allDay: false, start: '18:00', end: '21:00', loc: '渋谷', memo: '', cat: 'friends', vis: 'private' } }] });
 ok((await call('POST', '/api/events/read', { text: '12/20 忘年会' })).status === 503, 'AIが使えない環境では 503（使えると表示しない）');
+const couple = (await call('POST', '/api/groups', { name: 'ふたり', kind: 'couple' })).data;
 
 const FAKE1 = { provider: 'workers-ai', people: [], me: null, notes: '', events: [
   { title: '忘年会', date: '2026-12-20', endDate: '2026-12-20', start: '18:30', end: '22:00', allDay: false, loc: '渋谷ダイニング', memo: '会費5,000円', url: 'https://example.com/bonen', person: '', cat: 'friends', unsure: [] },
@@ -33,6 +34,12 @@ const FAKE2 = { provider: 'workers-ai', people: ['田中', '佐藤'], me: null, 
   { title: '受付当番', date: '2027-01-11', endDate: '2027-01-11', start: '09:00', end: '12:00', allDay: false, loc: null, memo: null, url: null, person: '田中', cat: null, unsure: [] },
   { title: '受付当番', date: '2027-01-12', endDate: '2027-01-12', start: '09:00', end: '12:00', allDay: false, loc: null, memo: null, url: null, person: '佐藤', cat: null, unsure: [] },
   { title: '全体ミーティング', date: '2027-01-13', endDate: '2027-01-13', start: '17:00', end: null, allDay: false, loc: null, memo: null, url: null, person: '', cat: 'work', unsure: [] },
+] };
+// ひとことの文章（⑤）：くりかえし・だれと・終了時刻の目安・カテゴリ
+const FAKE3 = { provider: 'workers-ai', people: [], me: null, notes: '', events: [
+  { title: 'イタリアン', date: '2027-01-23', endDate: '2027-01-23', start: '19:30', end: '21:30', endGuess: true, allDay: false, loc: null, memo: null, url: null, person: '', cat: 'date', rrule: null, with: 'couple', unsure: ['end'] },
+  { title: '給料日', date: '2027-01-25', endDate: '2027-01-25', start: null, end: null, endGuess: false, allDay: true, loc: null, memo: null, url: null, person: '', cat: null, rrule: { freq: 'monthly', interval: 1 }, with: null, unsure: [] },
+  { title: '病院', date: '2027-01-18', endDate: '2027-01-18', start: '10:00', end: null, endGuess: false, allDay: false, loc: null, memo: null, url: null, person: '', cat: 'private', rrule: null, with: null, unsure: [] },
 ] };
 let fake = FAKE1;
 const sent = [];
@@ -123,6 +130,39 @@ await page.waitForTimeout(2500);
 const ev2 = (await call('GET', '/api/sync')).data.events;
 ok(!ev2.some((e) => e.date === '2027-01-11'), 'ほかの人の予定は保存されない');
 ok(ev2.some((e) => e.title === '全体ミーティング' && e.start === '17:00' && e.end === '18:00'), '終了時刻がない場合は1時間の予定');
+
+console.log('■ ひとことの文章から（くりかえし・共有先の候補・終了時刻の目安・カテゴリ）');
+fake = FAKE3;
+await page.click('.sheet-f button:has-text("閉じる")');
+await page.waitForTimeout(400);
+await page.click('.fab');
+await page.click('.ai-chip');
+await page.click('.src-btn:has-text("文章")');
+ok((await page.getAttribute('textarea', 'placeholder')).includes('毎月25日は給料日'), '入力例に、ひとことの書き方がある');
+await page.fill('textarea', '23日の19時30分から彼女とイタリアン\n来週月曜日の10時から病院\n毎月25日は給料日');
+await page.click('.sheet-f button:has-text("読み取る")');
+await page.waitForSelector('.er-item');
+const it = page.locator('.er-item').nth(0), pay = page.locator('.er-item').nth(1), hosp = page.locator('.er-item').nth(2);
+ok(await it.locator('text=目安（21:30）を入れています').count() === 1, '書かれていない終了時刻は「目安」と表示して確認してもらう');
+ok(await it.locator('.dt-field.unsure:has(input[aria-label="終了時刻"])').count() === 1, '目安の終了時刻は黄色で目立たせる');
+ok(await it.locator('.er-share .chip:has-text("ふたりと共有")').count() === 1, '恋人との予定には「ふたりと共有」の候補が出る');
+ok(await it.locator('.er-share .chip.on').count() === 0, '候補は出すだけで、初期は共有しない');
+ok((await it.locator('.er-cats .chip.on').textContent()).includes('デート'), 'カテゴリはAIの判断（デート）が選ばれている');
+await it.locator('.er-share .chip:has-text("ふたりと共有")').click();
+ok(await pay.locator('.er-opt:has-text("くりかえす")').count() === 1 && (await pay.locator('.er-opt').textContent()).includes('毎月 25日'), '「毎月25日」はくりかえしとして表示');
+ok(await pay.locator('.er-cats .chip.on').count() === 0 && await pay.locator('text=カテゴリが分からなかったため').count() === 1, 'カテゴリが分からないときは、そのことを表示');
+await pay.locator('.er-cats .chip:has-text("仕事")').click();
+ok((await pay.locator('.er-cats .chip.on').textContent()).includes('仕事'), 'カテゴリを選び直せる');
+ok(await hosp.locator('text=空欄なら1時間の予定にします').count() === 1, '目安も立たない終了時刻は空欄（1時間の予定にすると表示）');
+await page.screenshot({ path: `${OUT}/review-short.png` });
+await page.click('.sheet-f button:has-text("登録する")');
+await page.waitForSelector('text=件の予定を登録');
+await page.waitForTimeout(2500);
+const ev3 = (await call('GET', '/api/sync')).data.events;
+const it3 = ev3.find((e) => e.title === 'イタリアン'), pay3 = ev3.find((e) => e.title === '給料日'), hosp3 = ev3.find((e) => e.title === '病院');
+ok(it3 && it3.end === '21:30' && it3.cat === 'date' && it3.vis === 'groups' && it3.groups.includes(couple.id), `イタリアン：目安の終了時刻・デート・選んだ「ふたり」と共有 ${it3 && JSON.stringify({ end: it3.end, vis: it3.vis })}`);
+ok(pay3 && pay3.rrule && pay3.rrule.freq === 'monthly' && pay3.allDay && pay3.cat === 'work' && pay3.vis === 'private', '給料日：毎月くりかえし・終日・選び直したカテゴリ・自分だけ');
+ok(hosp3 && hosp3.start === '10:00' && hosp3.end === '11:00' && !hosp3.rrule, '病院：1時間の予定・くりかえさない');
 ok(!errors.length, `画面のエラーなし ${errors.join(' / ')}`);
 await browser.close();
 await call('POST', '/api/account/delete', { password: 'password-er' });

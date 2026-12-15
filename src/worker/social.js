@@ -36,14 +36,38 @@ async function viewersOf(env, row, shares) {
   return [...ids];
 }
 
+// まとめて共有（予定のルール）で「内容まで」見せている相手（持ち主が今も同じグループにいる人だけ）
+async function ruleViewersOf(env, owner) {
+  const rules = (await env.DB.prepare("SELECT * FROM event_rules WHERE owner_id = ? AND level = 'full'").bind(owner).all()).results;
+  if (!rules.length) return [];
+  const ms = (await env.DB.prepare(
+    `SELECT m.group_id, m.user_id FROM members m JOIN cal_groups g ON g.id = m.group_id AND g.deleted_at IS NULL
+     WHERE m.group_id IN (SELECT group_id FROM members WHERE user_id = ?)`
+  ).bind(owner).all()).results;
+  const co = new Set(ms.map((m) => m.user_id));
+  const out = new Set();
+  for (const r of rules) {
+    if (r.target_type === 'group') { for (const m of ms) if (m.group_id === r.target_id) out.add(m.user_id); }
+    else if (r.target_type === 'user' && co.has(r.target_id)) out.add(r.target_id);
+  }
+  out.delete(owner);
+  return [...out];
+}
+
 // 予定の変更・中止のお知らせ（applyOps の notices を受け取る）
 export async function notifyChanges(env, me, notices) {
   if (!notices || !notices.length) return;
   const actor = await nameOf(env, me);
+  const byRule = new Map(); // 持ち主 → ルールで見ている相手
   for (const n of notices.slice(0, 20)) {
     const row = n.row;
     if (row.detail === 'busy') continue;
-    const to = (await viewersOf(env, row, n.shares)).filter((id) => id !== me).slice(0, 60);
+    let ids = await viewersOf(env, row, n.shares);
+    if (n.rule) {
+      if (!byRule.has(row.owner_id)) byRule.set(row.owner_id, await ruleViewersOf(env, row.owner_id));
+      ids = [...new Set([...ids, ...byRule.get(row.owner_id)])];
+    }
+    const to = ids.filter((id) => id !== me).slice(0, 60);
     const ok = await wants(env, to, n.type);
     if (!ok.length) continue;
     let data;

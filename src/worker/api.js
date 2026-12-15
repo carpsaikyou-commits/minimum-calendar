@@ -11,6 +11,7 @@ import { availability } from './avail.js';
 import { vapidKeys, subscribe, unsubscribe, sendToUser } from './push.js';
 import { aiProvider, readShift } from './ai.js';
 import { readEvents } from './aievents.js';
+import { queueShiftChange } from './notices.js';
 import * as X from './external.js';
 import { buildIcs } from '../shared/ics.js';
 import { isDate } from '../shared/dates.js';
@@ -310,10 +311,15 @@ export async function handleApi(request, env, url, ctx) {
   }
   if (path === '/api/events/batch' && method === 'POST') {
     const b = await readJson(request, 2_000_000);
-    const { notices, ...res } = await applyOps(env, me, b.ops);
+    const { notices, shiftDays, ...res } = await applyOps(env, me, b.ops);
     // 共有している予定の変更・中止をメンバーに知らせる（応答は待たせない）
     if (notices && notices.length) {
       const job = SO.notifyChanges(env, me, notices).catch((e) => console.log('notify change error', e && e.message));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    }
+    // シフトが変わった日を貯めておく（入力が落ち着いてから、共有している相手にまとめて1回知らせる）
+    if (shiftDays && shiftDays.length) {
+      const job = queueShiftChange(env, me, shiftDays).catch((e) => console.log('queue shift error', e && e.message));
       if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
     }
     return json(res);

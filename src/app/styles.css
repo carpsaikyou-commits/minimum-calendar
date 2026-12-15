@@ -1128,3 +1128,30 @@ html.large .tabbar button, html.xl .tabbar button { flex: 1 1 auto; }
 .meet-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 4px; font-size: .8rem; }
 .meet-next .lb { color: var(--ink3); font-weight: 700; }
 .meet-next .link-btn { font-size: .8rem; min-height: 32px; padding: 0; }
+
+/* ⑤ AI読み取りの確認画面：カテゴリ・くりかえし・共有の候補 */
+.er-cats { margin-top: 10px; gap: 6px; }
+.er-cats .chip { min-height: 34px; padding: 0 11px; font-size: .82rem; }
+.er-opt { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 12px; border: 1px solid var(--line2); border-radius: 12px; background: #fff; font-size: .88rem; }
+.er-opt.unsure { border-color: #E2B54F; background: #FFF9EA; }
+.er-opt .sub { display: block; font-size: .78rem; color: var(--muted); margin-top: 1px; }
+.er-share { margin-top: 10px; display: grid; gap: 6px; }
+.set-row.col { flex-direction: column; align-items: stretch; gap: 0; }
+
+/* ⑤ はじめにやること */
+.tut-guest { text-align: left; margin: 14px auto 0; max-width: 340px; padding: 11px 14px; border-radius: 14px; background: var(--bg2); font-size: .85rem; color: var(--ink2); }
+.tut-guest b { display: block; color: var(--ink); margin-bottom: 4px; }
+.tut-guest ul { margin: 0; padding-left: 1.15em; display: grid; gap: 3px; }
+.tut-steps h2 { margin-top: 4px; }
+.fs-list { list-style: none; margin: 12px 0 0; padding: 0; text-align: left; display: grid; gap: 8px; }
+.fs-row { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 56px; padding: 9px 12px; border-radius: 14px; border: 1px solid var(--line2); background: #fff; text-align: left; font: inherit; color: inherit; }
+button.fs-row:active { transform: scale(.99); }
+.fs-row b { display: block; font-size: .93rem; }
+.fs-row .sub { display: block; font-size: .78rem; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+.fs-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem; background: var(--rs-bg); color: var(--rs-ink); }
+.fs-n.done { background: #E3F4E8; color: #1E6B3A; }
+.fs-list li.done .fs-row { background: #FAFCFA; }
+.fs-list li.done b { color: var(--ink2); }
+.tut.has-guest img { height: 104px; }
+.tut.has-guest p { font-size: .9rem; }
+.tut.has-guest .tut-guest { margin-top: 10px; }

@@ -6,6 +6,7 @@ import { sendToUser } from './push.js';
 import { syncAllSubs, googleSyncAll } from './external.js';
 import { ensureSchema } from './schema.js';
 import { eGet, ePut, pruneEphemeral } from './eph.js';
+import { flushShiftChanges, runScheduledNotices } from './notices.js';
 
 function notifText(ev, occ, m) {
   if (ev.kind === 'anniv') {
@@ -73,7 +74,10 @@ export async function runNotifications(env) {
 export async function runCron(env, event) {
   await ensureSchema(env);
   try { await runNotifications(env); } catch (e) { console.log('notify error', e && e.message); }
-  const minute = new Date(event && event.scheduledTime ? event.scheduledTime : Date.now()).getUTCMinutes();
+  const at = event && event.scheduledTime ? event.scheduledTime : Date.now();
+  try { await flushShiftChanges(env, Math.max(at, Date.now())); } catch (e) { console.log('shift notice error', e && e.message); }
+  try { await runScheduledNotices(env, at); } catch (e) { console.log('scheduled notice error', e && e.message); }
+  const minute = new Date(at).getUTCMinutes();
   if (minute % 30 < 5) {
     try { await syncAllSubs(env); } catch (e) { console.log('ics error', e && e.message); }
     try { await googleSyncAll(env); } catch (e) { console.log('google error', e && e.message); }

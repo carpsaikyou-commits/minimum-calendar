@@ -5,10 +5,12 @@
 // 画像・テキストはこのリクエストの処理中だけメモリ上で扱い、保存しない。
 import { fail } from './util.js';
 import { aiProvider, readWithClaude, readWithWorkersAi, normTime, z2h } from './ai.js';
-import { isDate, addDays, diffDays } from '../shared/dates.js';
+import { isDate, addDays, diffDays, dow, parts, WD } from '../shared/dates.js';
 
 const CATS = ['work', 'private', 'date', 'friends', 'family', 'travel', 'anniv', 'holiday', 'other'];
-const FIELDS = ['title', 'date', 'end_date', 'start', 'end', 'year', 'location'];
+const FIELDS = ['title', 'date', 'end_date', 'start', 'end', 'year', 'location', 'repeat'];
+const REPEATS = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
+const WITH = ['none', 'couple', 'family', 'friends', 'work'];
 
 const SCHEMA = {
   type: 'object',
@@ -20,19 +22,22 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'date', 'end_date', 'start', 'end', 'all_day', 'location', 'memo', 'url', 'person', 'category', 'unsure'],
+        required: ['title', 'date', 'end_date', 'start', 'end', 'end_estimated', 'all_day', 'location', 'memo', 'url', 'person', 'category', 'repeat', 'with', 'unsure'],
         properties: {
           title: { type: 'string' },
           date: { type: ['string', 'null'] },
           end_date: { type: ['string', 'null'] },
           start: { type: ['string', 'null'] },
           end: { type: ['string', 'null'] },
+          end_estimated: { type: 'boolean' },
           all_day: { type: ['boolean', 'null'] },
           location: { type: ['string', 'null'] },
           memo: { type: ['string', 'null'] },
           url: { type: ['string', 'null'] },
           person: { type: 'string' },
           category: { type: 'string', enum: [...CATS, 'unknown'] },
+          repeat: { type: 'string', enum: REPEATS },
+          with: { type: 'string', enum: WITH },
           unsure: { type: 'array', items: { type: 'string', enum: FIELDS } },
         },
       },
@@ -45,7 +50,7 @@ const SCHEMA = {
 function instruction(today, nameHint) {
   return [
     'あなたは、写真・チラシ・案内文・メール・PDFなどから「カレンダーに登録する予定」を正確に書き出すアシスタントです。指定のJSON形式で返してください。',
-    `今日は ${today}（日本時間）です。`,
+    `今日は ${today}（${isDate(today) ? WD[dow(today)] + '曜日・' : ''}日本時間）です。「来週」は次の月曜日から始まる週です。`,
     '',
     'ルール：',
     '- events：書かれている予定を1件ずつ。title は短く分かりやすく（例：「歯医者」「〇〇小 運動会」）。',
@@ -53,11 +58,15 @@ function instruction(today, nameHint) {
     `- 年が書かれていない場合は、今日（${today}）以降でいちばん近い年にし、unsure に "year" を入れてください。`,
     '- 「明日」「来週の土曜」など、今日から決まる書き方は日付に直してかまいません。',
     '- 日付が書かれていない・読めない場合は date を null にしてください。推測で日付を作らないでください。',
-    '- start / end："HH:MM"（24時間表記）。書かれていない時刻は null。開始時刻だけなら end は null。時刻を推測で作らないでください。',
-    '- all_day：「終日」など一日中の予定だと書かれていれば true。時刻が書かれていれば false。どちらとも書かれていなければ null。',
+    '- 「23日」のように月が書かれていない日付は、今日以降でいちばん近いその日にしてください。',
+    '- start："HH:MM"（24時間表記）。書かれていない開始時刻は null。開始時刻を推測で作らないでください。',
+    '- end："HH:MM"。書かれていればその時刻で end_estimated は false。書かれていないときは、開始時刻があり、食事なら2時間・病院なら1時間のように一般的な長さが分かる予定に限って目安の時刻を入れ、end_estimated を true に。目安も立たなければ null（end_estimated は false）。',
+    '- all_day：「終日」など一日中の予定だと書かれていれば true。給料日・締め切り・誕生日・休みのように、時刻のない性質の予定も true。時刻が書かれていれば false。どちらとも言えなければ null。',
+    '- repeat：「毎週」「毎月25日」「毎年」「毎日」など、くりかえしが書かれていれば weekly / monthly / yearly / daily。そのとき date は今日以降で最初の日。書かれていなければ none。',
+    '- with：だれと過ごす予定か。彼女・彼氏・恋人・パートナー・妻・夫=couple、母・父・子ども・家族・実家=family、友達・友人=friends、職場・同僚・上司・取引先=work。書かれていなければ none。',
     '- location：場所（なければ null）。url：申し込み先などのURL（なければ null）。memo：持ち物・集合場所・料金など、予定に役立つ補足を短く（なければ null）。',
     '- category：仕事=work、デート=date、友達=friends、家族=family、旅行=travel、記念日=anniv、休日=holiday、それ以外=private。分からなければ "unknown"。',
-    '- unsure：読み取りに自信がない項目名（title / date / end_date / start / end / year / location）。',
+    '- unsure：読み取りに自信がない項目名（title / date / end_date / start / end / year / location / repeat）。',
     '- 複数の人の予定が並んだ表（勤務表・当番表・名簿など）の場合：people に表の人の名前を全員、person にその予定の人の名前を入れてください。全員に共通の予定は person を "" に。',
     '- 1人分の予定や、チラシ・案内文など人に関係ない予定は person を "" にし、people は []。',
     nameHint ? `- 利用者本人の名前は「${nameHint}」の可能性があります。` : '',
@@ -80,6 +89,15 @@ const normUrl = (u) => {
   try { const x = new URL(String(u).trim()); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href.slice(0, 500) : null; } catch { return null; }
 };
 
+// くりかえし（毎週・毎月など）を、アプリの繰り返しの形にする。日付が分からなければ繰り返さない
+export function toRrule(rep, date) {
+  if (!REPEATS.includes(rep) || rep === 'none' || !isDate(date)) return null;
+  if (rep === 'weekly') return { freq: 'weekly', interval: 1, byweekday: [dow(date)] };
+  if (rep === 'monthly') return parts(date)[2] > 28 ? { freq: 'monthly', interval: 1, clamp: true } : { freq: 'monthly', interval: 1 };
+  if (rep === 'yearly') return { freq: 'yearly', interval: 1, clamp: true };
+  return { freq: 'daily', interval: 1 };
+}
+
 // AIの出力を、確認画面で使う形に整える（不明な日付・時刻は null のまま）
 export function normalizeEvents(raw, today, nameHint = '') {
   const list = Array.isArray(raw?.events) ? raw.events.slice(0, 80) : [];
@@ -92,15 +110,21 @@ export function normalizeEvents(raw, today, nameHint = '') {
     let endDate = normDate(e.end_date);
     if (!date || !endDate || endDate < date || diffDays(date, endDate) > 60) endDate = date;
     const start = normTime(e.start);
-    const end = start ? normTime(e.end) : null;
+    let end = start ? normTime(e.end) : null;
+    if (end && end === start) end = null;
     const allDay = e.all_day === true && !start ? true : start ? false : null; // null＝時刻が分からない
     const unsure = [...new Set((Array.isArray(e.unsure) ? e.unsure : []).filter((f) => FIELDS.includes(f)))];
     if (date && today && date < addDays(today, -400)) unsure.push('date');
+    // 終了時刻の目安（書かれていない）は、確定せず「目安」として確認してもらう
+    const endGuess = !!(end && e.end_estimated === true);
+    if (endGuess && !unsure.includes('end')) unsure.push('end');
     out.push({
-      title, date, endDate, start, end, allDay,
+      title, date, endDate, start, end, endGuess, allDay,
       loc: clip(e.location, 120), memo: clip(e.memo, 400), url: normUrl(e.url),
       person: clip(e.person, 40) || '',
       cat: CATS.includes(e.category) && e.category !== 'other' ? e.category : null,
+      rrule: date ? toRrule(e.repeat, date) : null,
+      with: WITH.includes(e.with) && e.with !== 'none' ? e.with : null,
       unsure,
     });
   }

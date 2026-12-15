@@ -32,8 +32,10 @@ console.log('■ はじめての人');
   await wait(page, 1200);
   ok(await page.isVisible('.tut'), '使い方が表示される');
   await shot(page, 'f01-tutorial');
+  ok(await page.isVisible('.tut-guest'), 'ログインなしで使うときの注意（この端末だけに保存・機種変更）が出る');
   await page.click('text=次へ'); await wait(page);
-  await page.click('text=次へ'); await wait(page);
+  ok((await page.$$('.fs-list li')).length === 5, 'はじめにやること（5つ）が出る');
+  await shot(page, 'f01b-first-steps');
   await page.click('text=ログインせずに使う'); await wait(page, 500);
   ok(!(await page.isVisible('.tut')), '使い方を閉じられる');
 

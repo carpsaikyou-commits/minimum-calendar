@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
 import { S, saveEvents, newId, toast, setUi } from '../lib/store.js';
 import { post, ApiError } from '../lib/api.js';
-import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE, DateField, TimeField } from '../ui.jsx';
+import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE, DateField, TimeField, Switch } from '../ui.jsx';
 import { colorVars } from '../lib/defaults.js';
 import { isMine, dayTone } from '../lib/cal.js';
 import { todayLocal, isDate, isTime, parts, WD, dow } from '../../shared/dates.js';
+import { rruleLabel } from '../../shared/recur.js';
 import { openAuth } from './Auth.jsx';
 import { fileToCanvas, pdfToCanvases, rotate, autoBox, cropToBase64, AiNotice, Reading, Thumb, Cropper } from './ShiftReader.jsx';
 
@@ -47,7 +48,7 @@ function toRows(events) {
   return events.map((c, i) => {
     const dup = findDuplicate(c);
     const diff = dup ? diffOf(dup, c) : [];
-    return { key: i, include: true, ...c, timeMode: c.allDay ? 'allday' : c.start ? 'time' : null, dup, diff, action: dup ? (diff.length ? 'update' : 'skip') : 'add' };
+    return { key: i, include: true, ...c, timeMode: c.allDay ? 'allday' : c.start ? 'time' : null, repeatOn: !!c.rrule, shareGroups: [], dup, diff, action: dup ? (diff.length ? 'update' : 'skip') : 'add' };
   });
 }
 // 登録できる状態か（日付と、時間の決め方がそろっている）
@@ -143,8 +144,9 @@ function EventReader(props) {
         return { ...old, ...base, loc: r.loc || old.loc || '', memo: r.memo && !norm(old.memo).includes(norm(r.memo)) ? [old.memo, r.memo].filter(Boolean).join('\n') : old.memo || '', meta: { ...(old.meta || {}), ...(r.url ? { url: r.url } : {}) } };
       }
       return {
-        id: newId(), kind: 'event', ...base, cat: r.cat || S.settings.prefs.lastCat || 'private', loc: r.loc || '', memo: r.memo || '', rrule: null, exdates: [],
-        vis: 'private', groups: [], busyGroups: [], members: [], detail: 'full', notify: timed ? [...(S.settings.prefs.defaultNotify || [])] : [], meta: r.url ? { url: r.url } : {}, src: 'app',
+        id: newId(), kind: 'event', ...base, cat: r.cat || S.settings.prefs.lastCat || 'private', loc: r.loc || '', memo: r.memo || '', rrule: r.rrule && r.repeatOn ? r.rrule : null, exdates: [],
+        // 共有は、確認画面で利用者が選んだときだけ（候補を出すだけで、勝手には共有しない）
+        ...shareOf(r), members: [], detail: 'full', notify: timed ? [...(S.settings.prefs.defaultNotify || [])] : [], meta: r.url ? { url: r.url } : {}, src: 'app',
       };
     });
     const nNew = chosen.filter((r) => r.action !== 'update').length, nUp = chosen.length - nNew;
@@ -181,7 +183,7 @@ function EventReader(props) {
           ) : (
             <>
               <label class="field"><span class="lb">予定が書かれた文章を貼り付け</span>
-                <textarea class="input" rows={9} value={text} maxLength={20000} placeholder={'例）\n12月20日（土）18:30〜 忘年会\n場所：〇〇ダイニング 渋谷店\n会費 5,000円'} onInput={(e) => setText(e.currentTarget.value)} /></label>
+                <textarea class="input" rows={9} value={text} maxLength={20000} placeholder={'例）\n23日の19時30分から彼女とイタリアン\n来週月曜日の10時から病院\n毎月25日は給料日\n\nメールや案内文をそのまま貼り付けても読み取れます'} onInput={(e) => setText(e.currentTarget.value)} /></label>
               <button class="link-btn" onClick={() => setText(null)}><Icon name="left" size={14} />写真・PDFから読み取る</button>
             </>
           )}
@@ -232,6 +234,14 @@ function EventReader(props) {
     </Sheet>
   );
 }
+// 確認画面で選んだ共有先（グループ）。職場のグループには「予定の有無だけ」
+function shareOf(r) {
+  const gs = (r.shareGroups || []).filter((id) => S.groups.some((g) => g.id === id));
+  if (!gs.length) return { vis: 'private', groups: [], busyGroups: [] };
+  return { vis: 'groups', groups: gs, busyGroups: gs.filter((id) => (S.groups.find((g) => g.id === id) || {}).kind === 'work') };
+}
+const WITH_LABEL = { couple: '恋人', family: '家族', friends: '友達', work: '職場の人' };
+
 const addHour = (t) => { const m = (Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 
 function ReviewRow({ r, set }) {
@@ -259,12 +269,35 @@ function ReviewRow({ r, set }) {
             <div class="row" style="margin-top:8px">
                 <TimeField class={'input grow' + (!isTime(r.start) ? ' miss' : uns('start') ? ' unsure' : '')} value={r.start || ''} aria-label="開始時刻" onInput={(e) => set({ start: e.currentTarget.value })} />
                 <span class="muted">〜</span>
-                <TimeField class={'input grow' + (uns('end') ? ' unsure' : '')} value={r.end || ''} aria-label="終了時刻" onInput={(e) => set({ end: e.currentTarget.value })} />
+                <TimeField class={'input grow' + (uns('end') && r.endGuess !== false ? ' unsure' : '')} value={r.end || ''} aria-label="終了時刻" onInput={(e) => set({ end: e.currentTarget.value, endGuess: false })} />
             </div>
           )}
           {r.timeMode === 'time' && isTime(r.start) && !isTime(r.end) && <div class="er-note">終了時刻は書かれていなかったため、空欄なら1時間の予定にします</div>}
+          {r.timeMode === 'time' && r.endGuess && isTime(r.end) && <div class="er-note">終了時刻は書かれていなかったため、目安（{r.end}）を入れています。違う場合は直してください</div>}
           <input class={'input' + (uns('location') ? ' unsure' : '')} style="margin-top:8px" value={r.loc || ''} placeholder="場所" aria-label="場所" maxLength={300} onInput={(e) => set({ loc: e.currentTarget.value })} />
           {(r.memo || r.url) && <div class="small muted" style="margin-top:6px;white-space:pre-wrap;word-break:break-all">{r.memo}{r.memo && r.url ? '\n' : ''}{r.url}</div>}
+          <div class="er-cats chips" role="group" aria-label="カテゴリ">
+            {S.settings.categories.map((c) => (
+              <button type="button" class={'chip' + (r.cat === c.id ? ' on' : '')} style={colorVars(c.color)} aria-pressed={r.cat === c.id} onClick={() => set({ cat: c.id })}><Icon name={c.icon} size={14} />{c.name}</button>
+            ))}
+          </div>
+          {!r.cat && <div class="er-note">カテゴリが分からなかったため、選ばなければ「{(S.settings.categories.find((c) => c.id === (S.settings.prefs.lastCat || 'private')) || { name: 'プライベート' }).name}」にします</div>}
+          {r.rrule && (
+            <label class={'er-opt' + (uns('repeat') ? ' unsure' : '')}>
+              <span class="grow"><b>くりかえす</b><span class="sub">{rruleLabel(r.rrule)}{isDate(r.date) && r.rrule.freq === 'monthly' ? ` ${parts(r.date)[2]}日` : ''}{isDate(r.date) ? `（${jpDay(r.date)}から）` : ''}</span></span>
+              <Switch checked={r.repeatOn} label="くりかえす" onChange={(v) => set({ repeatOn: v })} />
+            </label>
+          )}
+          {r.with && (() => {
+            const cand = S.groups.filter((g) => g.kind === r.with);
+            if (!cand.length) return null;
+            return (
+              <div class="er-share">
+                <div class="small muted">{WITH_LABEL[r.with]}との予定のようです。共有するときは選んでください（選ばなければ自分だけ）</div>
+                <div class="chips">{cand.map((g) => { const on = r.shareGroups.includes(g.id); return <button type="button" class={'chip' + (on ? ' on' : '')} style={colorVars(g.color)} aria-pressed={on} onClick={() => set({ shareGroups: on ? r.shareGroups.filter((x) => x !== g.id) : [...r.shareGroups, g.id] })}><Icon name={on ? 'check' : 'users'} size={14} />{g.name}と共有</button>; })}</div>
+              </div>
+            );
+          })()}
           {r.dup && (
             <div class="er-dup">
               <div class="small" style="font-weight:700"><Icon name="copy" size={14} /> {r.diff.length ? 'すでに似た予定があります' : '同じ予定がすでに登録されています'}：{r.dup.title}（{jpDay(r.dup.date)} {timeText(r.dup)}）</div>

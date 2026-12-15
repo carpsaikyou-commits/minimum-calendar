@@ -339,6 +339,7 @@ export async function applyOps(env, me, ops) {
   const stmts = [];
   const results = [];
   const notices = []; // 共有している予定の変更・中止（メンバーへのお知らせ用）
+  const shiftDays = []; // 本人のシフトが変わった日（シフトを共有している相手へのお知らせ用）
   for (const o of ops) {
     try {
       if (o.op === 'delete') {
@@ -351,7 +352,10 @@ export async function applyOps(env, me, ops) {
         if (isConflict(o, row)) { results.push({ id, status: 'conflict' }); continue; }
         stmts.push(env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ?, updated_by = ? WHERE id = ?').bind(now, now, me, id));
         results.push({ id, status: 'ok' });
-        if (row.kind !== 'shift' && liveShares(shares.get(id)).length) notices.push({ type: 'cancel', row, shares: liveShares(shares.get(id)) });
+        // まとめて共有（予定のルール）で見せていた予定も、中止を知らせる
+        const byRule = ruleTarget(row);
+        if (row.kind !== 'shift' && (liveShares(shares.get(id)).length || byRule)) notices.push({ type: 'cancel', row, shares: liveShares(shares.get(id)), rule: byRule });
+        if (row.kind === 'shift' && !parseJ(row.meta, {}).noShare) shiftDays.push(row.start_date);
         continue;
       }
       if (o.op !== 'upsert' || !o.event) fail(400, '操作が不正です');
@@ -410,11 +414,19 @@ export async function applyOps(env, me, ops) {
       stmts.push(...upsertStatements(env, e, me, me, now, row ? row.created_at : now));
       stmts.push(...shareStatements(env, e, row ? (shares.get(row.id) || []).length > 0 : false));
       // 共有していた予定の日時・場所・タイトルが変わった（共有をやめた相手には知らせない）
-      if (row && !row.deleted_at && row.kind !== 'shift' && e.vis !== 'private' && changedWhen(row, e)) {
+      if (row && !row.deleted_at && row.kind !== 'shift' && changedWhen(row, e)) {
         const before = liveShares(shares.get(row.id));
         const after = new Set([...(e.vis === 'groups' ? e.groups.map((g) => 'group:' + g) : []), ...(e.vis === 'members' ? e.members.map((u) => 'user:' + u) : [])]);
-        const keep = before.filter((x) => after.has(x.target_type + ':' + x.target_id)).map((x) => ({ ...x, detail: x.target_type === 'group' && e.busyGroups.includes(x.target_id) ? 'busy' : x.detail }));
-        if (keep.length && e.detail !== 'busy') notices.push({ type: 'change', row, e, shares: keep });
+        const keep = e.vis === 'private' ? [] : before.filter((x) => after.has(x.target_type + ':' + x.target_id)).map((x) => ({ ...x, detail: x.target_type === 'group' && e.busyGroups.includes(x.target_id) ? 'busy' : x.detail }));
+        // まとめて共有の対象のままなら、ルールで見ている相手にも知らせる
+        const byRule = ruleTarget(row) && (e.kind === 'event' || e.kind === 'anniv') && !(e.meta && e.meta.noShare);
+        if ((keep.length || byRule) && e.detail !== 'busy') notices.push({ type: 'change', row, e, shares: keep, rule: byRule });
+      }
+      // 本人のシフトの追加・変更（同じ内容の上書きは除く）
+      if (e.kind === 'shift' && !(e.meta && e.meta.noShare)) {
+        const changed = !row || row.deleted_at || row.start_date !== e.date || row.title !== e.title || (row.start_time || null) !== (e.start || null)
+          || (row.end_time || null) !== (e.end || null) || !!row.all_day !== !!e.allDay;
+        if (changed) { shiftDays.push(e.date); if (row && !row.deleted_at && row.start_date !== e.date) shiftDays.push(row.start_date); }
       }
     } catch (err) {
       const r = results.length && results[results.length - 1].id === (o.event && o.event.id) ? results.pop() : null;
@@ -423,7 +435,7 @@ export async function applyOps(env, me, ops) {
     }
   }
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
-  return { results, now, notices };
+  return { results, now, notices, shiftDays };
 }
 
 const liveShares = (list) => (list || []).filter((x) => (x.target_type === 'group' || x.target_type === 'user') && x.detail !== 'busy');

@@ -1,7 +1,7 @@
 // プロフィール・設定（右上のアイコンから）
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
-import { S, updateSettings, logout, forgetAccount, syncNow, syncState, guestEventCount, uploadGuestData, toast, saveEvents, newId, myId, emit, pull } from '../lib/store.js';
+import { S, updateSettings, logout, forgetAccount, syncNow, syncState, guestEventCount, uploadGuestData, toast, saveEvents, newId, myId, emit, pull, addDayMarks } from '../lib/store.js';
 import { get, post, patch, del } from '../lib/api.js';
 import { Sheet, openSheet, closeSheet, Seg, Switch, Avatar, confirmDialog, copyText, openMenu } from '../ui.jsx';
 import { colorVars, COLOR_KEYS, pal, USER_COLORS, CATEGORY_ICONS, DEFAULT_CATEGORIES, NOTIFY_TIMED, annivType } from '../lib/defaults.js';
@@ -123,7 +123,7 @@ function SettingsSheet(props) {
       <div class="set-h" style="margin-top:20px">その他</div>
       <div class="set-group">
         <a class="set-row" href="/guide/" style="text-decoration:none;color:inherit"><span class="ibox sm"><Icon name="film" size={17} /></span><span class="grow"><div class="t">使い方ガイド（動画）</div><div class="s">ナレーションつきの動画と、機能ごとの説明</div></span><Icon name="right" size={18} class="muted" /></a>
-        <button class="set-row" onClick={() => { closeSheet(); setTimeout(openTutorial, 240); }}><span class="ibox sm"><Icon name="question" size={17} /></span><span class="grow"><div class="t">はじめの説明をもう一度見る</div></span></button>
+        <button class="set-row" onClick={() => { closeSheet(); setTimeout(() => openTutorial({ page: 1 }), 240); }}><span class="ibox sm"><Icon name="question" size={17} /></span><span class="grow"><div class="t">はじめにやること</div><div class="s">予定・シフト・共有・天気・ホーム画面に追加</div></span></button>
         <a class="set-row" href="/privacy" target="_blank" rel="noopener" style="text-decoration:none"><span class="ibox sm"><Icon name="lock" size={17} /></span><span class="grow"><div class="t">プライバシーポリシー</div></span><Icon name="right" size={18} class="muted" /></a>
         {me && <button class="set-row" onClick={async () => { if (await confirmDialog({ title: 'ログアウトしますか？', message: S.queue.length ? `まだ送信されていない変更が${S.queue.length}件あります。ログアウトすると失われます。` : 'この端末からアカウントの予定が消えます（サーバーには残ります）。', ok: 'ログアウト' })) { await logout(); closeSheet(); toast('ログアウトしました'); } }}><span class="ibox sm"><Icon name="logout" size={17} /></span><span class="grow"><div class="t">ログアウト</div></span></button>}
       </div>
@@ -217,10 +217,13 @@ function BackupSheet(props) {
       const catIds = new Set((S.settings.categories || []).map((c) => c.id));
       const newTpl = (st.templates || []).filter((t) => t && t.id && !tplIds.has(t.id));
       const newCat = (st.categories || []).filter((c) => c && c.id && !catIds.has(c.id));
-      if (!add.length && !newTpl.length && !newCat.length) { toast('復元する新しいデータはありませんでした（すでにすべて入っています）'); return; }
+      // 空き日・予定ありの印：いま印のない日の分だけ
+      const marks = Object.fromEntries(Object.entries(data.dayMarks && typeof data.dayMarks === 'object' ? data.dayMarks : {}).filter(([d, m]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && (m === 'free' || m === 'busy') && !S.dayMarks[d]).slice(0, 2000));
+      const nMarks = Object.keys(marks).length;
+      if (!add.length && !newTpl.length && !newCat.length && !nMarks) { toast('復元する新しいデータはありませんでした（すでにすべて入っています）'); return; }
       const ok = await confirmDialog({
         title: 'バックアップから復元しますか？',
-        message: `いまのカレンダーにない予定${add.length}件${newTpl.length ? `・シフトのテンプレート${newTpl.length}件` : ''}${newCat.length ? `・カテゴリ${newCat.length}件` : ''}を追加します。いまある予定は変更・削除しません。`,
+        message: `いまのカレンダーにない予定${add.length}件${newTpl.length ? `・シフトのテンプレート${newTpl.length}件` : ''}${newCat.length ? `・カテゴリ${newCat.length}件` : ''}${nMarks ? `・空き日などの印${nMarks}日分` : ''}を追加します。いまある予定や印は変更・削除しません。`,
         ok: '復元する',
       });
       if (!ok) return;
@@ -228,6 +231,7 @@ function BackupSheet(props) {
       const me = myId();
       const evs = add.map(({ owner, catInfo, canEdit, busy, _pending, _base, upd, by, ...e }) => ({ ...e, owner: me }));
       for (let i = 0; i < evs.length; i += 300) saveEvents(evs.slice(i, i + 300), { label: `${evs.length}件の予定を復元しました`, undo: i === 0 && evs.length <= 300 });
+      if (nMarks) { await addDayMarks(marks); if (!evs.length) toast(`空き日などの印を${nMarks}日分復元しました`); }
     } catch { toast('バックアップのファイルを読み込めませんでした', { error: true }); }
   };
   return (
@@ -414,9 +418,49 @@ function NotifySheet(props) {
             ))}
           </div>
           <p class="hint">通知をオンにした端末に届きます。ほかの人が共有した予定について、どの知らせを受け取るかを選べます。</p>
+          <MyNotices nt={nt} p={p} on={!!st.on} />
         </>
       )}
     </Sheet>
+  );
+}
+
+// 自分あてのお知らせ（初期はすべてオフ。オンにしたものだけ届く）
+function MyNotices({ nt, p, on }) {
+  const setT = (k, v, extra = {}) => updateSettings({ prefs: { notifyTypes: { ...nt, [k]: v }, ...extra } });
+  const rg = W.region;
+  const wxLoc = p.wxNotify;
+  // 天気のお知らせに使う地域：天気の設定で選んだ地域（約10kmの単位に丸める）。現在地を追い続けることはない
+  const wxPlace = rg ? { lat: Math.round(rg.lat * 10) / 10, lon: Math.round(rg.lon * 10) / 10, name: String(rg.name || '').slice(0, 30) } : null;
+  const wxSame = wxLoc && wxPlace && wxLoc.lat === wxPlace.lat && wxLoc.lon === wxPlace.lon;
+  return (
+    <>
+      <div class="set-h" style="margin-top:20px">自分あてのお知らせ</div>
+      <div class="set-group">
+        <div class="set-row col">
+          <label class="row" style="gap:10px;width:100%"><span class="grow"><div class="t">来月のシフトの入力忘れ</div><div class="s">来月のシフトがまだ1日も入っていないときだけ、夜8時にお知らせ</div></span>
+            <Switch checked={nt.remind === true} label="来月のシフトの入力忘れ" onChange={(v) => setT('remind', v)} /></label>
+          {nt.remind === true && <div style="margin-top:8px"><Seg value={p.remindDay || 25} onChange={(v) => updateSettings({ prefs: { remindDay: v } })} options={[{ v: 20, l: '毎月20日' }, { v: 25, l: '毎月25日' }, { v: 'last', l: '月末' }]} /></div>}
+        </div>
+        <label class="set-row"><span class="grow"><div class="t">来週のまとめ</div><div class="s">日曜の夜8時に、来週の予定とシフトの数をお知らせ（何もない週は送りません）</div></span>
+          <Switch checked={nt.digest === true} label="来週のまとめ" onChange={(v) => setT('digest', v)} /></label>
+        <div class="set-row col">
+          <label class="row" style="gap:10px;width:100%"><span class="grow"><div class="t">雨や雪の日の朝</div><div class="s">{wxLoc ? `${wxLoc.name || '選んだ地域'}の予報が雨・雪のときだけ` : '天気の地域を選ぶと使えます'}</div></span>
+            <Switch checked={nt.weather === true && !!wxLoc} label="雨や雪の日の朝" onChange={(v) => {
+              if (v && !wxPlace) { openRegion(); return; }
+              setT('weather', v, v ? { wxNotify: wxPlace } : {});
+            }} /></label>
+          {nt.weather === true && wxLoc && (
+            <>
+              <div style="margin-top:8px"><Seg value={p.wxHour || 7} onChange={(v) => updateSettings({ prefs: { wxHour: v } })} options={[{ v: 6, l: '6時' }, { v: 7, l: '7時' }, { v: 8, l: '8時' }]} /></div>
+              {wxPlace && !wxSame && <button class="btn sm line" style="margin-top:8px" onClick={() => updateSettings({ prefs: { wxNotify: wxPlace } })}><Icon name="pin" size={15} />地域を「{wxPlace.name}」に変える</button>}
+              <p class="hint" style="margin:8px 0 0">予報を取得できなかった日や、古い予報しかない日は送りません。現在地を追い続けることはありません。</p>
+            </>
+          )}
+        </div>
+      </div>
+      {!on && <p class="hint">この端末の通知をオンにすると届きます。</p>}
+    </>
   );
 }
 
@@ -426,6 +470,7 @@ const NOTIFY_TYPES = [
   { k: 'comment', l: 'コメント', s: '自分の予定や、コメントした予定に書き込みがあったとき' },
   { k: 'rsvp', l: '出欠の回答', s: '自分の予定に出欠の回答があったとき' },
   { k: 'poll', l: '日程調整', s: '日程調整が届いたとき・日程が決まったとき' },
+  { k: 'shift', l: 'シフトの変更', s: 'シフトを共有してくれている人のシフトが変わったとき（入力が落ち着いてから、まとめて1回）' },
 ];
 
 // ---------- ほかのカレンダーと連携 ----------
