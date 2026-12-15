@@ -125,3 +125,13 @@
   - D1 の変更：なし（お気に入りは設定の templates の中に入る）
   - 確認：ローカル全22項目・プレビュー10項目（新しい④の確認2件を除き合格。shift-input の1件は初回同期待ちで、再実行で合格）・本番の動作確認17件
   - 戻し方：Workers のバージョン 3bc71bb9-… に戻す（データの変更はないので D1 は戻さなくてよい）
+
+## 2026-12-15 ミニマムマネー：文字を Noto Sans JP に
+
+- 03:31 UTC（プレビューは 03:29 UTC）。アプリと使い方ガイドの文字を Zen Maru Gothic から Noto Sans JP に（共有画像を描く canvas の文字も）。動画・OGP 画像はそのまま
+- KV に新しいキーを追加：html-20261214n（gzip）、guide3:index.html。古いキー（html-20261212a・guide2:index.html）は消していない
+- ワーカー：HTML_KEY を html-20261214n に、ガイドのページ本体だけ GUIDE_INDEX_KEY（guide3:index.html）から読む。D1 バインディング DB はそのまま
+  - 本番 simple-money-app：a3a4bb7b-4faa-4888-b639-fda7b501786b（直前：011eaf79-04b6-4c4a-b783-517f8806078c）
+  - プレビュー simple-money-preview：2395d0dd-a864-45a9-a039-60c3d083f0bc（直前：d88e03da-63e2-4ab1-9804-a349d4777e2e）
+- データの変更：なし（家計簿・会員のデータには触れていない）
+- 戻し方：simple-money-app を直前のバージョン 011eaf79-… に戻す（古いキーを読むので、そのまま元の文字に戻る）
