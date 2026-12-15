@@ -98,6 +98,28 @@ export function toRrule(rep, date) {
   return { freq: 'daily', interval: 1 };
 }
 
+// 「毎月25日」「毎週月曜」のように、いつからかが書かれていない繰り返しは、今日以降でいちばん近い日から始める。
+// AIが来月・来週から始めてしまうことがあるため。文章に「来月」「1月」などがあるときは、AIの日付のままにする
+const MONTH_WORD = /(\d{1,2}|[０-９]{1,2}|[一二三四五六七八九十]{1,3})\s*月|来月|再来月|今月/;
+const WEEK_WORD = /来週|再来週|今週/;
+export function firstRepeatDate(rrule, date, today, text = '') {
+  if (!rrule || !isDate(date) || !isDate(today) || date <= today || MONTH_WORD.test(text)) return date;
+  if (rrule.freq === 'weekly') {
+    if (WEEK_WORD.test(text)) return date;
+    const d = addDays(today, (dow(date) - dow(today) + 7) % 7);
+    return d < date ? d : date;
+  }
+  if (rrule.freq === 'monthly') {
+    const [y, m] = parts(today);
+    const day = parts(date)[2];
+    for (const [yy, mm] of [[y, m], m === 12 ? [y + 1, 1] : [y, m + 1]]) {
+      const c = `${yy}-${String(mm).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (isDate(c) && c >= today) return c < date ? c : date;
+    }
+  }
+  return date;
+}
+
 // AIの出力を、確認画面で使う形に整える（不明な日付・時刻は null のまま）
 export function normalizeEvents(raw, today, nameHint = '') {
   const list = Array.isArray(raw?.events) ? raw.events.slice(0, 80) : [];
@@ -158,6 +180,13 @@ export async function readEvents(env, body) {
     : await readWithWorkersAi(env, images, text, prompt, p.model, SCHEMA, '予定の情報', 'events');
   if (!raw) fail(422, '予定を読み取れませんでした。文字がはっきり写るように撮影してください');
   const r = normalizeEvents(raw, today, nameHint);
+  // 文章だけのとき：くりかえしの始まりを、今日以降でいちばん近い日に（写真は書き方が分からないので、AIの日付のまま）
+  if (!images.length) {
+    for (const e of r.events) {
+      const d = firstRepeatDate(e.rrule, e.date, today, text);
+      if (d !== e.date) { e.endDate = addDays(d, diffDays(e.date, e.endDate || e.date)); e.date = d; e.unsure = e.unsure.filter((f) => f !== 'year' && f !== 'date'); }
+    }
+  }
   if (!r.events.length) fail(422, '予定が見つかりませんでした。日付や予定が書かれた部分だけを切り取ってお試しください');
   return { ...r, provider: p.provider };
 }

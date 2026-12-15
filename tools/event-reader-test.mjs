@@ -21,7 +21,10 @@ const rnd = Math.random().toString(36).slice(2, 8);
 await call('POST', '/api/register', { email: `er-${rnd}@example.com`, password: 'password-er', name: 'さとう' });
 const dupId = `dup${rnd}xx`;
 await call('POST', '/api/events/batch', { ops: [{ op: 'upsert', event: { id: dupId, kind: 'event', title: '忘年会', date: '2026-12-20', endDate: '2026-12-20', allDay: false, start: '18:00', end: '21:00', loc: '渋谷', memo: '', cat: 'friends', vis: 'private' } }] });
-ok((await call('POST', '/api/events/read', { text: '12/20 忘年会' })).status === 503, 'AIが使えない環境では 503（使えると表示しない）');
+// ローカル（AIなし）では 503。プレビュー・本番（AIあり）では、この確認はしない（本物のAIは scratchpad の別の確認で試す）
+const hasAi = !!((await call('GET', '/api/config')).data || {}).ai;
+if (hasAi) ok(true, '（AIが使える環境のため、「使えないときは 503」の確認は省略）');
+else ok((await call('POST', '/api/events/read', { text: '12/20 忘年会' })).status === 503, 'AIが使えない環境では 503（使えると表示しない）');
 const couple = (await call('POST', '/api/groups', { name: 'ふたり', kind: 'couple' })).data;
 
 const FAKE1 = { provider: 'workers-ai', people: [], me: null, notes: '', events: [

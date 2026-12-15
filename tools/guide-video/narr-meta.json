@@ -1,60 +1,90 @@
 [
  {
   "i": 0,
-  "text": "ミニマムカレンダーの使い方を、1分半でご紹介します。",
-  "ps": "mʲiɲimamɯ kaɾendaː no ʦɨkai kata o, iʨi ɸɯɴ haɴ de ɡo ɕoːkai ɕi masɨ.",
-  "sec": 4.58
+  "text": "ミニマムカレンダーのおすすめ機能を、3分以内でご紹介します。",
+  "ps": "mʲiɲimamɯ kaɾendaː no osɨsɨme kʲinoː o, saɴ ɸɯɴ inai de ɡo ɕoːkai ɕi masɨ.",
+  "sec": 5.0
  },
  {
   "i": 1,
-  "text": "はじめに、ホーム画面に追加しておくと、アプリのように、すぐにひらけます。",
-  "ps": "haʥime ɲi, hoːmɯ ɡameɴ ɲi ʦɨika ɕite okɯ to, apɯɾʲi no joː ɲi, sɨɡɯɲi çiɾakemasɨ.",
-  "sec": 5.14
+  "text": "はじめに、ホーム画面に追加しておくと、アプリのように、すぐにひらけます。iPhoneで通知を受け取るときも、ホーム画面への追加が必要です。",
+  "ps": "haʥime ɲi, hoːmɯ ɡameɴ ɲi ʦɨika ɕite okɯ to, apɯɾʲi no joː ɲi, sɨɡɯɲi çiɾakemasɨ. ai ɸoːɴ de ʦɨːʨi o ɯketoɾɯ tokʲi mo, hoːmɯ ɡameɴ e no ʦɨika ɡa çiʦɨjoː desɨ.",
+  "sec": 10.84
  },
  {
   "i": 2,
-  "text": "予定は、右下のプラスから。タイトルと時間を入れて、登録するだけです。",
-  "ps": "joteː βa, mʲiɡʲiɕita no pɯɾasɨ kaɾa. taitoɾɯ to ʥikaɴ o iɾete, toːɾokɯ sɨɾɯ dake desɨ.",
-  "sec": 5.53
+  "text": "予定は、右下のプラスから。旅行のように日付をまたぐ予定も、終了日を選ぶだけで登録できます。",
+  "ps": "joteː βa, mʲiɡʲiɕita no pɯɾasɨ kaɾa. ɾʲokoː no joː ɲi çizɨke o mataɡɯ joteː mo, ɕɨːɾʲoː çi o eɾabɯ dake de toːɾokɯ dekʲimasɨ.",
+  "sec": 8.3
  },
  {
   "i": 3,
+  "text": "文章で書くだけでも、予定にできます。日付や時間がはっきりしないところは、保存する前に確かめられます。",
+  "ps": "bɯɴɕoː de kakɯ dake de mo, joteː ɲi dekʲimasɨ. çizɨke ja ʥikaɴ ɡa haʔkʲiɾʲi ɕinai tokoɾo βa, hoʣoɴ sɨɾɯ mae ɲi taɕikame ɾaɾemasɨ.",
+  "sec": 8.41
+ },
+ {
+  "i": 4,
+  "text": "天気予報も、カレンダーで見られます。場所を入れた予定には、その場所の、その時間の天気が出ます。",
+  "ps": "teŋkʲijohoː mo, kaɾendaː de mʲi ɾaɾemasɨ. baɕo o iɾeta joteː ɲi βa, sono baɕo no, sono ʥikaɴ no teŋkʲi ɡa demasɨ.",
+  "sec": 7.61
+ },
+ {
+  "i": 5,
   "text": "シフトは、記号のボタンをタップするだけ。1日ずつでも、まとめてでも登録できます。",
   "ps": "ɕiɸɯto βa, kʲiɡoː no botaɴ o taʔpɯ sɨɾɯ dake. iʨi ɲiʨi zɨʦɨ de mo, matomete de mo toːɾokɯ dekʲimasɨ.",
   "sec": 6.52
  },
  {
-  "i": 4,
-  "text": "職場のシフト表は、写真から読み取って、まとめて登録できます。登録する前に、内容を確認できます。",
-  "ps": "ɕokɯba no ɕiɸɯto çoː βa, ɕaɕiɴ kaɾa jomʲitoʔte, matomete toːɾokɯ dekʲimasɨ. toːɾokɯ sɨɾɯ mae ɲi, naijoː o kakɯɲiɴ dekʲimasɨ.",
-  "sec": 8.26
- },
- {
-  "i": 5,
-  "text": "恋人や家族とグループをつくると、予定やシフトを共有できます。見せる範囲は、相手ごとに選べます。",
-  "ps": "koibʲito ja kaʣokɯ to ɡɯɾɯːpɯ o ʦɨkɯɾɯ to, joteː ja ɕiɸɯto o kʲoːjɯː dekʲimasɨ. mʲiseɾɯ haɴi βa, aite ɡoto ɲi eɾabe masɨ.",
-  "sec": 7.77
- },
- {
   "i": 6,
+  "text": "職場のシフト表は、写真やPDFから読み取って、まとめて登録できます。",
+  "ps": "ɕokɯba no ɕiɸɯto çoː βa, ɕaɕiɴ ja PDF kaɾa jomʲitoʔte, matomete toːɾokɯ dekʲimasɨ.",
+  "sec": 5.26
+ },
+ {
+  "i": 7,
+  "text": "A・B・Cのような記号は、時間と休憩を一度登録すれば、次からは自動で入ります。",
+  "ps": "eː, bʲiiː, ɕiː no joː na kʲiɡoː βa, ʥikaɴ to kʲɨːkeː o iʨido toːɾokɯ sɨɾeba, ʦɨɡʲi kaɾa βa ʥidoː de haiɾʲimasɨ.",
+  "sec": 7.27
+ },
+ {
+  "i": 8,
+  "text": "時給を設定しておくと、シフトから、給料の見込みも計算できます。",
+  "ps": "ʥikʲɨː o seʔteː ɕite okɯ to, ɕiɸɯto kaɾa, kʲɨːɾʲoː no mʲikomʲi mo keːsaɴ dekʲimasɨ.",
+  "sec": 5.24
+ },
+ {
+  "i": 9,
+  "text": "恋人や家族とグループをつくると、予定やシフトを共有できます。見せる範囲は、相手ごとに選べて、相手の画面での見え方も確かめられます。",
+  "ps": "koibʲito ja kaʣokɯ to ɡɯɾɯːpɯ o ʦɨkɯɾɯ to, joteː ja ɕiɸɯto o kʲoːjɯː dekʲimasɨ. mʲiseɾɯ haɴi βa, aite ɡoto ɲi eɾabe te, aite no ɡameɴ de no mʲie kata mo taɕikame ɾaɾemasɨ.",
+  "sec": 11.58
+ },
+ {
+  "i": 10,
   "text": "みんなの休みが合う日や、仕事終わりに会える時間も、すぐにわかります。",
   "ps": "mʲinna no jasɨmʲi ɡa aɯ çi ja, ɕiɡotooβaɾʲi ɲi aeɾɯ ʥikaɴ mo, sɨɡɯɲi βakaɾʲimasɨ.",
   "sec": 5.33
  },
  {
-  "i": 7,
+  "i": 11,
   "text": "行きたいお店や旅行先は、やりたいことリストへ。日付が決まったら、そのまま予定にできます。",
   "ps": "ikʲi tai o mʲise ja ɾʲokoː sakʲi βa, jaɾʲi tai koto ɾʲisɨto e. çizɨke ɡa kʲimaʔtaɾa, sono mama joteː ɲi dekʲimasɨ.",
   "sec": 7.12
  },
  {
-  "i": 8,
-  "text": "予定タブには、今日の勤務や次の予定、大切な人の今日のシフトがまとまります。",
-  "ps": "joteː tabɯ ɲi βa, kʲoː no kʲimmɯ ja ʦɨɡʲi no joteː, taiseʦɨ na çito no kʲoː no ɕiɸɯto ɡa matomaɾʲimasɨ.",
-  "sec": 6.31
+  "i": 12,
+  "text": "予定の前や、相手のシフトが変わったときに、お知らせを受け取れます。届く通知は、設定で選べます。",
+  "ps": "joteː no mae ja, aite no ɕiɸɯto ɡa kaβaʔta tokʲi ɲi, o ɕiɾase o ɯketoɾe masɨ. todokɯ ʦɨːʨi βa, seʔteː de eɾabe masɨ.",
+  "sec": 7.71
  },
  {
-  "i": 9,
+  "i": 13,
+  "text": "予定タブには、今日の天気や勤務、次の予定がまとまります。",
+  "ps": "joteː tabɯ ɲi βa, kʲoː no teŋkʲi ja kʲimmɯ, ʦɨɡʲi no joteː ɡa matomaɾʲimasɨ.",
+  "sec": 4.81
+ },
+ {
+  "i": 14,
   "text": "さっそく、大切な人と、時間を共有してみましょう。",
   "ps": "saʔsokɯ, taiseʦɨ na çito to, ʥikaɴ o kʲoːjɯː ɕite mʲi maɕoː.",
   "sec": 3.99

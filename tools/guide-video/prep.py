@@ -22,7 +22,7 @@ man['filmSec'] = round(dur)
 subprocess.check_call(['ffmpeg', '-y', '-loglevel', 'error', '-ss', '1.6', '-i', os.path.join(G, 'film', 'film.mp4'), '-frames:v', '1', '-vf', 'scale=720:-2', '-q:v', '4', '/tmp/claude-0/s/329010631094/scratchpad/guide/media/poster.jpg'])
 man['poster'] = put('poster', open(os.path.join(G, 'media', 'poster.jpg'), 'rb').read(), 'jpg', 'image/jpeg')
 man['vtt'] = put('captions', open(os.path.join(G, 'film', 'film.vtt'), 'rb').read(), 'vtt', 'text/vtt; charset=utf-8')
-SHOTS = {'event': 'add1', 'shift': 'sh0b', 'reader': 'rd2', 'share': 'share1', 'avail': 'avail', 'wish': 'wish1', 'today': 'today'}
+SHOTS = {'event': 'add1', 'ai': 'ai2', 'weather': 'wx1a', 'shift': 'sh0b', 'reader': 'rd3', 'pay': 'pay1', 'share': 'share3', 'avail': 'avail', 'wish': 'wish1', 'notify': 'nt1', 'today': 'today'}
 man['img'] = {}
 for k, s in SHOTS.items():
     im = Image.open(os.path.join(G, 'shots', s + '.png')).convert('RGB').resize((585, 1266), Image.LANCZOS)

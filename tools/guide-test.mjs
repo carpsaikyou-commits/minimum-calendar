@@ -99,7 +99,7 @@ try {
   await page.click('[aria-label="設定・アカウント"]');
   await page.waitForSelector('a.set-row[href="/guide/"]');
   ok(true, '設定に「使い方ガイド（動画）」がある');
-  ok(await page.isVisible('.set-row:has-text("はじめの説明をもう一度見る")'), '設定から、はじめの説明も見直せる');
+  ok(await page.isVisible('.set-row:has-text("はじめにやること")'), '設定から、はじめにやること（初回の案内）も見直せる');
   // オフライン用の仕組みが動いたあとでも、ガイドがアプリの画面に置きかわらない
   await page.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.ready);
   await page.waitForTimeout(500);

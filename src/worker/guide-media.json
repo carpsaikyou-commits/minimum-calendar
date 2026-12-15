@@ -1,19 +1,23 @@
 {
- "film": "film-2b87df235d33.mp4",
- "filmSec": 88,
- "poster": "poster-382bd540f173.jpg",
- "vtt": "captions-971cee62a6c6.vtt",
+ "film": "film-e22c5f0c4d1d.mp4",
+ "filmSec": 142,
+ "poster": "poster-cda329117475.jpg",
+ "vtt": "captions-c49915a8dce9.vtt",
  "img": {
-  "event": "s-event-c9a39a884132.webp",
-  "shift": "s-shift-ea25c68c1291.webp",
-  "reader": "s-reader-84b93fb65f36.webp",
-  "share": "s-share-173e9a40f10d.webp",
-  "avail": "s-avail-322f8bf5d597.webp",
-  "wish": "s-wish-b4365947aa1a.webp",
-  "today": "s-today-886a09149d88.webp"
+  "event": "s-event-a6d79e50404d.webp",
+  "ai": "s-ai-7d203c931700.webp",
+  "weather": "s-weather-7a86f2e1e3f0.webp",
+  "shift": "s-shift-1ed6b8106db8.webp",
+  "reader": "s-reader-b04b56d4f96c.webp",
+  "pay": "s-pay-ce671d3f5f80.webp",
+  "share": "s-share-639ee13e8755.webp",
+  "avail": "s-avail-a8689eb7f2fc.webp",
+  "wish": "s-wish-e6b0df2ad419.webp",
+  "notify": "s-notify-ad66945cef1d.webp",
+  "today": "s-today-56851a5fe28a.webp"
  },
  "og": {
-  "guide": "og-guide-8e2e07ceefb9.jpg",
-  "video": "og-video-1550878fed8b.jpg"
+  "guide": "og-guide-e7f83121843e.jpg",
+  "video": "og-video-181f657bebcf.jpg"
  }
 }

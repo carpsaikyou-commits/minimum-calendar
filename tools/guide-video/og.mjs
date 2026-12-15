@@ -5,7 +5,9 @@ const require = createRequire('/home/user/minimum-calendar/tools/x.mjs');
 const { chromium } = require('playwright');
 const G = '/tmp/claude-0/s/329010631094/scratchpad/guide';
 const b64 = (p) => readFileSync(p).toString('base64');
-const poster = `data:image/png;base64,${b64(G + '/shots/cal.png')}`;
+const poster = `data:image/png;base64,${b64(G + '/shots/' + (process.argv[3] || 'wx1a') + '.png')}`;
+// 動画の長さ（例：2分20秒）。node og.mjs 2分20秒 [画面]
+const LEN = process.argv[2] || '';
 const icon = `data:image/png;base64,${b64('/home/user/minimum-calendar/public/icons/icon-512.png')}`;
 const page = (kind) => `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&display=block">
@@ -28,7 +30,7 @@ h1{margin:34px 0 0;font-size:86px;line-height:1.18;font-weight:900;letter-spacin
 <div class="l">
   <div class="brand"><img src="${icon}">ミニマムカレンダー</div>
   ${kind === 'video'
-    ? `<h1>動画でわかる<br>使い方</h1><div class="sub">大切な人と、時間を共有する。</div><div class="tag"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>1分28秒・ナレーションつき</div>`
+    ? `<h1>動画でわかる<br>使い方</h1><div class="sub">大切な人と、時間を共有する。</div><div class="tag"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>${LEN ? LEN + '・' : ''}ナレーションつき</div>`
     : `<h1>使い方ガイド</h1><div class="sub">大切な人と、時間を共有する。<br>予定・シフト・共有の使い方を、<br>動画と画面でご紹介します。</div>`}
 </div>
 <div class="ph"><img src="${poster}">${kind === 'video' ? '<div class="play"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></div>' : ''}</div>

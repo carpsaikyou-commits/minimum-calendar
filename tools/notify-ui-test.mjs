@@ -23,7 +23,13 @@ const newPage = async (init) => {
   return { ctx, page };
 };
 const api = (page, method, path, body) => page.evaluate(async ([m, p, b]) => { const r = await fetch(p, { method: m, headers: { 'content-type': 'application/json', 'x-mc': '1' }, body: b ? JSON.stringify(b) : undefined }); let d = null; try { d = await r.json(); } catch {} return { status: r.status, data: d }; }, [method, path, body]);
-const openSettings = async (page) => { await page.click('[aria-label="設定・アカウント"]'); await page.waitForTimeout(500); };
+// プレビューでは同期に数秒かかり、開いた直後の再描画で設定が閉じることがあるため、開けたことを確かめてからすすむ
+const openSettings = async (page) => {
+  for (let i = 0; i < 3; i++) {
+    await page.click('[aria-label="設定・アカウント"]');
+    if (await page.waitForSelector('.sheet .set-row', { timeout: 5000 }).then(() => true, () => false)) { await page.waitForTimeout(400); return; }
+  }
+};
 
 console.log('■ ログイン前の「空き日」の印も、アカウントに移す（すでにある印は上書きしない）');
 const gEv = { id: `g${rnd}e1`, kind: 'event', title: 'ログイン前の予定', date: day(4), endDate: day(4), allDay: true, start: '', end: '', cat: 'private', loc: '', memo: '', vis: 'private', groups: [], members: [], busyGroups: [], notify: [], meta: {}, src: 'app', exdates: [], rrule: null };

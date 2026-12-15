@@ -1127,7 +1127,8 @@ html.large .tabbar button, html.xl .tabbar button { flex: 1 1 auto; }
 .share-privacy .sub { font-size: .78rem; color: var(--ink3); line-height: 1.45; }
 .meet-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 4px; font-size: .8rem; }
 .meet-next .lb { color: var(--ink3); font-weight: 700; }
-.meet-next .link-btn { font-size: .8rem; min-height: 32px; padding: 0; }
+.meet-next .link-btn { font-size: .8rem; min-height: 32px; padding: 0; flex-wrap: wrap; column-gap: .35em; text-align: left; }
+.meet-next .link-btn span { white-space: nowrap; } /* 「仕事のあ／と」のように語の途中で折り返さない（日付と時刻のかたまりごとに折り返す） */
 
 /* ⑤ AI読み取りの確認画面：カテゴリ・くりかえし・共有の候補 */
 .er-cats { margin-top: 10px; gap: 6px; }

@@ -723,8 +723,8 @@ function NextMeet({ owner, date }) {
   return (
     <div class="meet-next">
       <span class="lb">次に会えそうな日</span>
-      {n.evening && <button class="link-btn" onClick={() => go(n.evening.date)}>{md(n.evening.date)} {minLabel(n.evening.s)}〜 仕事のあと</button>}
-      {n.off && <button class="link-btn" onClick={() => go(n.off)}>{md(n.off)} 共通の休み</button>}
+      {n.evening && <button class="link-btn" onClick={() => go(n.evening.date)}><span>{md(n.evening.date)}</span> <span>{minLabel(n.evening.s)}〜 仕事のあと</span></button>}
+      {n.off && <button class="link-btn" onClick={() => go(n.off)}><span>{md(n.off)}</span> <span>共通の休み</span></button>}
     </div>
   );
 }

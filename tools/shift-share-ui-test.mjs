@@ -82,6 +82,9 @@ await b.page.click('.dcell[aria-label^="12月15日"]', { position: { x: 12, y: 8
 const m15 = (await b.page.textContent('.meet').catch(() => '')) || '';
 ok(m15.includes('20:00〜24:00') && m15.includes('仕事終わり'), '仕事終わりに会える時間（20:00〜24:00）: ' + m15.replace(/\s+/g, ' ').slice(0, 60));
 ok(m15.includes('次に会えそうな日') && m15.includes('12/16（水） 共通の休み'), '次に会えそうな日の候補（12/16 共通の休み）: ' + (m15.split('次に会えそうな日')[1] || '').slice(0, 40));
+// 「仕事のあ／と」のように、日付・時刻のかたまりの途中で折り返さない（かたまりごとに1行）
+const nmLines = await b.page.$$eval('.meet-next .link-btn span', (els) => els.map((e) => ({ t: e.textContent, h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize) })));
+ok(nmLines.length >= 2 && nmLines.every((x) => x.h < x.fs * 2), '次に会えそうな日：語の途中で折り返さない: ' + nmLines.map((x) => `${x.t}(${Math.round(x.h)}px)`).join(' / '));
 await b.page.evaluate(() => document.querySelector('.meet').scrollIntoView({ block: 'center' }));
 await b.page.screenshot({ path: `${OUT}/s05-meet.png` });
 await b.page.click('.dcell[aria-label^="12月16日"]', { position: { x: 12, y: 8 } }); await wait(b.page, 400);

@@ -94,18 +94,19 @@ function TopBar({ tab, wide }) {
     <header class="topbar">
       <div class="topbar-in">
         {showScope && (S.me || S.ui.scope !== 'all') ? (
-          <button class="scope-btn" onClick={() => openSheet(ScopeSheet, {})} aria-label="表示するカレンダーを選ぶ">
+          <button key="scope" class="scope-btn" onClick={() => openSheet(ScopeSheet, {})} aria-label="表示するカレンダーを選ぶ">
             <span class="scope-dot" style={colorVars(info.color)}><Icon name={info.icon} size={14} /></span>
             <span class="t">{info.name}</span>
             <Icon name="down" size={16} class="muted" />
           </button>
         ) : (
-          <div class="brand"><img src="/icons/icon-192.png?v=2" alt="" width="30" height="30" />ミニマムカレンダー</div>
+          <div key="brand" class="brand"><img src="/icons/icon-192.png?v=2" alt="" width="30" height="30" />ミニマムカレンダー</div>
         )}
-        <div class="grow" />
-        <SyncPill />
-        {showScope && <button class="icon-btn" onClick={openSearch} aria-label="予定をさがす"><Icon name="search" size={21} /></button>}
-        <button class="icon-btn" onClick={openSettings} aria-label="設定・アカウント">
+        {/* key：同期の表示が出たり消えたりしても、ボタンの要素が入れかわらないように（押している途中に別のボタンになるのを防ぐ） */}
+        <div key="grow" class="grow" />
+        <SyncPill key="sync" />
+        {showScope && <button key="search" class="icon-btn" onClick={openSearch} aria-label="予定をさがす"><Icon name="search" size={21} /></button>}
+        <button key="settings" class="icon-btn" onClick={openSettings} aria-label="設定・アカウント">
           {S.me ? <Avatar p={S.me} size="sm" /> : <Icon name="user" size={22} />}
           {pendingInv > 0 && <span class="badge" />}
         </button>
