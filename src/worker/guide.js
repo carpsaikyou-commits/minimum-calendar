@@ -65,6 +65,9 @@ h3{font-size:19px;line-height:1.4}
 @media (max-width:400px){.brand span{display:none}}
 .hero{text-align:center;padding-top:clamp(40px,8vw,88px);background:radial-gradient(520px 380px at 90% 0%,rgba(221,138,158,.16),transparent 70%),radial-gradient(520px 420px at 0% 100%,rgba(166,176,214,.16),transparent 70%)}
 .hero .body{max-width:34em;margin:18px auto 0}
+.upd{display:flex;gap:10px;align-items:flex-start;max-width:34em;margin:18px auto 0;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px var(--line);text-align:left;font-size:15px;line-height:1.6}
+.upd-tag{flex:none;padding:2px 8px;border-radius:999px;background:var(--ink);color:#fff;font-size:12px;font-weight:700;line-height:1.6}
+.upd a{white-space:nowrap}
 .ctas{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 26px;margin:28px 0 40px}
 .film{position:relative;width:min(86vw,380px);margin:0 auto;border-radius:30px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--line),0 30px 60px -30px rgba(0,0,0,.35)}
 .film video{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#fff}
@@ -182,6 +185,7 @@ ${CSS}</style>
     <p class="kick">ミニマムカレンダー</p>
     <h1>使い方ガイド</h1>
     <p class="body"><span class="nw">大切な人と、時間を共有する。</span><br>はじめての方に、基本の使い方を${filmLen ? `<strong class="nw">${filmLen}の動画</strong>` : '動画'}でご紹介します。</p>
+    <p class="upd"><span class="upd-tag">アップデート</span><span>スクリーンショットの画像から、予定をカレンダーに取り込めるようになりました。<a href="#event">使い方を見る</a></span></p>
     <div class="ctas">
       ${M.film ? `<button class="pill" id="filmBtn" type="button">動画を見る${filmLen ? `（${filmLen}）` : ''}</button>` : ''}
       <a class="more" href="/">アプリをひらく</a>
@@ -241,7 +245,8 @@ ${CSS}</style>
       ['だれと共有する？', '「自分だけ」「グループ」「メンバー」から、予定ごとに選べます。'],
       ['場所・通知・繰り返し', '「場所・通知・繰り返し・メモ・持ち物」から、必要なものだけ追加できます。'],
       ['まちがえたら', '登録のあとに出る「元に戻す」で、すぐ取り消せます。'],
-      ['文章・写真から入力', '「23日の19時30分から彼女とイタリアン」「毎月25日は給料日」のような文章や、案内の写真から予定を読み取れます。終了時刻の目安・カテゴリ・共有する相手など、分からないところは保存する前に確かめられます（ログインが必要・外部のAIサービスを使います）。'],
+      ['写真・文章から入力', '「23日の19時30分から彼女とイタリアン」「毎月25日は給料日」のような文章や、案内の写真から予定を読み取れます。終了時刻の目安・カテゴリ・共有する相手など、分からないところは保存する前に確かめられます（ログインが必要・外部のAIサービスを使います）。'],
+      ['スクリーンショットから取り込む（アップデート）', 'Googleカレンダーなど、ほかのカレンダーアプリの画面のスクリーンショット（数日分でも）から、予定をまとめて取り込めます。＋ →「写真・文章から入力」で画像を選ぶと、画面の年月と曜日を照らし合わせて日付を決めます。時刻は画面に書かれているものだけを入れ、祝日や六曜は取り込みません。登録する前に、内容を確認・修正できます。'],
     ] })}
   ${feat({ id: 'weather', flip: true, gray: true, h2: '天気も、<br>カレンダーで。', img: img.weather, alt: 'カレンダーの上に選んだ日の天気が出ている画面',
     body: 'カレンダーの上に、<strong>選んだ日の天気</strong>が出ます。<strong>場所を入れた予定</strong>には、<strong>その場所の、その時間の天気</strong>が出ます。',
