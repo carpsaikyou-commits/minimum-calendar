@@ -5,10 +5,14 @@ const { chromium, devices } = require('playwright');
 const base = process.argv[2];
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  ✓', m); } else { fail++; console.log('  ✗', m); } };
+// 日付は実行した日から決める（「予定」タブには今日以降の予定が出るため）
+const J0 = new Date(Date.now() + 9 * 3600000);
+const dayAt = (n) => new Date(Date.UTC(J0.getUTCFullYear(), J0.getUTCMonth(), J0.getUTCDate() + n)).toISOString().slice(0, 10);
+const AN = dayAt(1);
 const old = { groups: [{ id: 'g-family', name: '家族', color: '#7fb77e' }, { id: 'g-girlfriend', name: '恋人', color: '#e88' }],
-  events: [{ id: 'k3j2h1', groupId: 'g-girlfriend', title: '水族館', date: '2026-12-19', start: '13:00', end: '17:00', location: '品川', memo: '' },
-           { id: 'p9q8r7', groupId: 'g-family', title: '大掃除', date: '2026-12-27', allDay: true }],
-  anniversaries: [{ id: 'z1y2x3', groupId: 'g-family', title: '母の誕生日', kind: '誕生日', month: 12, day: 22 }] };
+  events: [{ id: 'k3j2h1', groupId: 'g-girlfriend', title: '水族館', date: dayAt(2), start: '13:00', end: '17:00', location: '品川', memo: '' },
+           { id: 'p9q8r7', groupId: 'g-family', title: '大掃除', date: dayAt(6), allDay: true }],
+  anniversaries: [{ id: 'z1y2x3', groupId: 'g-family', title: '母の誕生日', kind: '誕生日', month: +AN.slice(5, 7), day: +AN.slice(8, 10) }] };
 const b = await chromium.launch();
 const ctx = await b.newContext({ ...devices['iPhone 14'], locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
 await ctx.addInitScript((d) => { if (!localStorage.getItem('mc_data_v1')) localStorage.setItem('mc_data_v1', d); }, JSON.stringify(old));

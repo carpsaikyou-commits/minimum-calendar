@@ -194,7 +194,9 @@ ok(!n.some((x) => x.user === 'p' && /来週/.test(x.data.title)), '同じ週の�
 console.log('■ 雨や雪の朝（選んだ地域・オンにした人だけ）');
 const loc = { lat: 10.0, lon: 10.0, name: 'テスト市' };
 const forecast = (pop, code, hourlyPop) => JSON.stringify({ current: null, daily: [{ d: today, code, max: 12, min: 4, pop }], hourly: { start: today + 'T00:00', temp: Array(24).fill(8), code: Array(24).fill(code), pop: hourlyPop, wind: Array(24).fill(2) } });
-const putWx = (data) => sqlLocal(`INSERT INTO wx_cache (key, data, fetched_at) VALUES ('wx:10.0:10.0', '${data}', ${Date.now()}) ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at;`);
+// 予報の取得時刻：7時の通知より3時間以内で、かつ今より前にならない時刻（深夜に実行しても日付・時刻で失敗しないように）
+const wxAt = () => Math.max(Date.now(), jstMs(today, 7, 0));
+const putWx = (data) => sqlLocal(`INSERT INTO wx_cache (key, data, fetched_at) VALUES ('wx:10.0:10.0', '${data}', ${wxAt()}) ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at;`);
 await setPrefs(P, { notifyTypes: { remind: true, digest: true, weather: true }, remindDay: 25, wxNotify: loc, wxHour: 7 });
 putWx(forecast(10, 1, Array(24).fill(0)));
 await cron(jstMs(today, 7, 10));
