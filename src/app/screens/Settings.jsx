@@ -6,10 +6,11 @@ import { get, post, patch, del } from '../lib/api.js';
 import { Sheet, openSheet, closeSheet, Seg, Switch, Avatar, confirmDialog, copyText, openMenu } from '../ui.jsx';
 import { colorVars, COLOR_KEYS, pal, USER_COLORS, CATEGORY_ICONS, DEFAULT_CATEGORIES, NOTIFY_TIMED, annivType } from '../lib/defaults.js';
 import { isMine, nextAnniv, dayLabel } from '../lib/cal.js';
-import { todayLocal, parts } from '../../shared/dates.js';
-import { parseIcs, buildIcs } from '../../shared/ics.js';
+import { todayLocal, parts, addDays } from '../../shared/dates.js';
+import { parseIcs, buildIcs, icsKey } from '../../shared/ics.js';
 import { openAuth, openTutorial, showRecoveryCode, askGuestUpload } from './Auth.jsx';
 import { newEvent, openEvent } from './EventSheet.jsx';
+import { openEventReader } from './EventReader.jsx';
 import { openRegion } from './Weather.jsx';
 import { W } from '../lib/weather.js';
 
@@ -97,7 +98,7 @@ function SettingsSheet(props) {
         <button class="set-row" onClick={() => openSheet(AnnivSheet, {})}><span class="ibox sm" style={colorVars('rose')}><Icon name="gift" size={17} /></span><span class="grow"><div class="t">誕生日・記念日</div><div class="s">{annivCount}件</div></span><Icon name="right" size={18} class="muted" /></button>
         <button class="set-row" onClick={openRegion}><span class="ibox sm"><Icon name="wpartly" size={17} /></span><span class="grow"><div class="t">天気</div><div class="s">{p.weather === false ? 'オフ' : W.region ? `${W.region.name}（${W.region.mode === 'gps' ? '現在地' : '手動'}）` : '地域が未設定'}</div></span><Icon name="right" size={18} class="muted" /></button>
         <button class="set-row" onClick={() => openSheet(NotifySheet, {})}><span class="ibox sm"><Icon name="bell" size={17} /></span><span class="grow"><div class="t">通知</div><div class="s">{pushState().label}</div></span><Icon name="right" size={18} class="muted" /></button>
-        <button class="set-row" onClick={() => openSheet(ExternalSheet, {})}><span class="ibox sm"><Icon name="link" size={17} /></span><span class="grow"><div class="t">ほかのカレンダーと連携</div><div class="s">Apple・Googleカレンダー・カレンダーファイル</div></span><Icon name="right" size={18} class="muted" /></button>
+        <button class="set-row" onClick={() => openSheet(ExternalSheet, {})}><span class="ibox sm"><Icon name="link" size={17} /></span><span class="grow"><div class="t">ほかのカレンダーと連携</div><div class="s">Googleカレンダーなどの予定を自動で取り込む・書き出す</div></span><Icon name="right" size={18} class="muted" /></button>
       </div>
 
       {me && (
@@ -522,17 +523,19 @@ function ExternalSheet(props) {
   const importFile = async (file) => {
     try {
       const text = await file.text();
-      const items = parseIcs(text, 3000);
+      // 時差・夏時間・繰り返し（第n曜日など）を反映して読み込む。過去の予定も含め、3年先までを対象にする
+      const items = parseIcs(text, 3000, { from: '1970-01-01', to: addDays(todayLocal(), 1100) });
       if (!items.length) { toast('予定が見つかりませんでした', { error: true }); return; }
       const byUid = new Map();
       for (const e of Object.values(S.events)) if (isMine(e) && e.meta && e.meta.icsUid) byUid.set(e.meta.icsUid, e);
       const evs = items.map((it) => {
-        const ex = it.uid ? byUid.get(String(it.uid).slice(0, 80)) : null;
+        const key = icsKey(it);
+        const ex = key ? byUid.get(key) : null;
         return {
           ...(ex || {}), id: ex ? ex.id : newId('i'), kind: 'event', title: it.title || '（無題）', date: it.date, endDate: it.endDate || it.date, allDay: !!it.allDay,
           start: it.allDay ? '' : it.start, end: it.allDay ? '' : it.end, cat: (ex && ex.cat) || 'private', loc: it.loc || '', memo: it.memo || '',
           rrule: it.rrule || null, exdates: it.exdates || [], vis: (ex && ex.vis) || 'private', groups: (ex && ex.groups) || [], busyGroups: (ex && ex.busyGroups) || [], members: (ex && ex.members) || [],
-          notify: (ex && ex.notify) || [], meta: { ...((ex && ex.meta) || {}), icsUid: it.uid ? String(it.uid).slice(0, 80) : undefined }, src: 'ics',
+          notify: (ex && ex.notify) || [], meta: { ...((ex && ex.meta) || {}), icsUid: key || undefined }, src: 'ics',
         };
       });
       const upd = evs.filter((e) => S.events[e.id]).length;
@@ -548,7 +551,43 @@ function ExternalSheet(props) {
   return (
     <Sheet {...props} title="ほかのカレンダーと連携">
       <p class="hint" style="margin:0 2px 14px">連携しなくても、このアプリだけで使えます。</p>
-      <div class="set-h">このアプリの予定を、Apple・Googleカレンダーに表示</div>
+      <div class="set-h">Googleカレンダーなどの予定を、自動で取り込む</div>
+      {me ? (
+        <div class="set-group" style="padding:12px 14px">
+          <div class="row"><input class="input grow" type="url" inputmode="url" placeholder="https://… または webcal://…" aria-label="カレンダーのURL" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /><button class="btn" onClick={addSub} disabled={busy || !url.trim()}>{busy ? '取り込み中…' : '追加'}</button></div>
+          <p class="hint">カレンダーの「iCal形式」のURLを貼り付けると、約15分ごとに自動で取り込みます（読み取りのみ）。時刻は日本時間に直し、毎週・第2火曜などの繰り返しもそのまま反映します。</p>
+          <details class="howto">
+            <summary>GoogleカレンダーのURLの調べ方</summary>
+            <ol>
+              <li>パソコンのブラウザで calendar.google.com を開きます（スマホのGoogleカレンダーアプリでは表示されません）</li>
+              <li>左の「マイカレンダー」で、取り込みたいカレンダーの「︙」→「設定と共有」</li>
+              <li>下のほうの「カレンダーの統合」にある「iCal 形式の非公開アドレス」をコピー</li>
+              <li>上の欄に貼り付けて「追加」</li>
+            </ol>
+            <p>このURLを知っている人は予定を見られます。他人には教えないでください（このアプリでは暗号化して保管します）。会社や学校のアカウントでは、管理者の設定でこのURLが表示されないことがあります。</p>
+          </details>
+          <details class="howto">
+            <summary>iPhone（iCloud）のカレンダーの場合</summary>
+            <ol>
+              <li>iPhoneの「カレンダー」→ 下の「カレンダー」→ 取り込みたいカレンダーの「ⓘ」</li>
+              <li>「公開カレンダー」をオンにして「リンクを共有」→ コピー</li>
+              <li>上の欄に貼り付けて「追加」</li>
+            </ol>
+            <p>「公開カレンダー」は、リンクを知っている人なら誰でも見られる設定です。</p>
+          </details>
+          <p class="hint">取り込んだ予定は自分だけに表示されます（共有相手には自動で共有されません）。変更は元のカレンダーで行ってください。元のカレンダー側の変更が届くまで、時間がかかることがあります。</p>
+          {subs && subs.map((s) => (
+            <button class="rowi" onClick={() => subMenu(s)}>
+              <span class="ibox sm"><Icon name="calendar" size={16} /></span>
+              <span class="grow"><div class="ttl" style="font-size:.9rem">{s.name}</div><div class={s.lastError ? 'sub danger-text' : 'sub'}>{s.lastError ? `取り込めませんでした：${s.lastError}（${s.lastSync ? `最後に取り込めたのは${ago(s.lastSync)}` : 'まだ一度も取り込めていません'}）` : `${s.count || 0}件・${ago(s.lastSync)}に確認`}</div></span>
+              <Icon name="dots" size={18} class="muted" />
+            </button>
+          ))}
+          <button class="btn sm line block" style="margin-top:10px" onClick={() => { closeSheet(); setTimeout(openEventReader, 230); }}><Icon name="sparkle" size={16} />URLがないときは、スクリーンショットから読み取る</button>
+        </div>
+      ) : <p class="hint">ログインすると使えます。</p>}
+
+      <div class="set-h" style="margin-top:20px">このアプリの予定を、Apple・Googleカレンダーに表示</div>
       {me ? (
         <div class="set-group" style="padding:12px 14px">
           {feed ? (
@@ -563,21 +602,6 @@ function ExternalSheet(props) {
               <div class="btn-row" style="margin-top:8px"><button class="btn xs" onClick={makeFeed}>URLを作り直す</button><button class="btn xs danger" onClick={stopFeed}>無効にする</button></div>
             </>
           ) : <button class="btn primary block" onClick={makeFeed}><Icon name="link" size={18} />購読URLをつくる</button>}
-        </div>
-      ) : <p class="hint">ログインすると使えます。</p>}
-
-      <div class="set-h" style="margin-top:20px">ほかのカレンダーの予定を取り込む（URLで読み込み）</div>
-      {me ? (
-        <div class="set-group" style="padding:12px 14px">
-          <div class="row"><input class="input grow" type="url" inputmode="url" placeholder="https://… または webcal://…" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /><button class="btn" onClick={addSub} disabled={busy || !url.trim()}>追加</button></div>
-          <p class="hint">Googleカレンダーの「iCal形式の非公開URL」や、iCloudの公開カレンダーのURLを貼り付けてください。30分ごとに自動で更新します（読み取りのみ）。</p>
-          {subs && subs.map((s) => (
-            <button class="rowi" onClick={() => subMenu(s)}>
-              <span class="ibox sm"><Icon name="calendar" size={16} /></span>
-              <span class="grow"><div class="ttl" style="font-size:.9rem">{s.name}</div><div class="sub">{s.lastError ? `エラー：${s.lastError}` : `${s.count || 0}件・${ago(s.lastSync)}に更新`}</div></span>
-              <Icon name="dots" size={18} class="muted" />
-            </button>
-          ))}
         </div>
       ) : <p class="hint">ログインすると使えます。</p>}
 
@@ -599,7 +623,7 @@ function ExternalSheet(props) {
       <div class="set-h" style="margin-top:20px">カレンダーファイル（.ics）</div>
       <div class="set-group">
         <label class="set-row" style="position:relative;cursor:pointer"><span class="ibox sm"><Icon name="upload" size={17} /></span><span class="grow"><div class="t">.icsファイルを読み込む</div><div class="s">ほかのカレンダーアプリから書き出したファイルです。同じ予定を読み込んでも重複しません</div></span>
-          <input type="file" accept=".ics,text/calendar" style="position:absolute;inset:0;opacity:0" onChange={(e) => e.currentTarget.files[0] && importFile(e.currentTarget.files[0])} /></label>
+          <input type="file" accept=".ics,text/calendar" style="position:absolute;inset:0;opacity:0" onChange={(e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; if (f) importFile(f); }} /></label>
         <button class="set-row" onClick={exportFile}><span class="ibox sm"><Icon name="download" size={17} /></span><span class="grow"><div class="t">.icsファイルに書き出す</div><div class="s">自分の予定をすべて書き出します</div></span></button>
       </div>
     </Sheet>

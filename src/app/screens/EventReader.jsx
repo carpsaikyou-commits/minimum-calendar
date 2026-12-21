@@ -10,11 +10,12 @@ import { Sheet, openSheet, closeSheet, Seg, Chara, CHARA_OK, CHARA_WAVE, DateFie
 import { colorVars } from '../lib/defaults.js';
 import { isMine, dayTone } from '../lib/cal.js';
 import { todayLocal, isDate, isTime, parts, WD, dow } from '../../shared/dates.js';
-import { rruleLabel } from '../../shared/recur.js';
+import { rruleLabel, occurrences } from '../../shared/recur.js';
 import { openAuth } from './Auth.jsx';
 import { fileToCanvas, pdfToCanvases, rotate, autoBox, cropToBase64, AiNotice, Reading, Thumb, Cropper } from './ShiftReader.jsx';
 
 const MAX_IMAGES = 4;
+const isCalView = (r) => !!(r && r.view && r.view !== 'other');
 const jpDay = (d) => { const [, m, dd] = parts(d); return `${m}月${dd}日（${WD[dow(d)]}）`; };
 const norm = (s) => String(s || '').replace(/[\s　・、。,.()（）「」【】]/g, '').toLowerCase();
 
@@ -23,15 +24,19 @@ export function openEventReader() {
   openSheet(EventReader, {});
 }
 
-// すでに登録してある、似た予定をさがす（同じ日で、タイトルが同じ・含む）
+// すでに登録してある、似た予定をさがす（同じ日で、タイトルが同じ・含む）。繰り返しの予定は、その日に回があるものも見る
+const EXTERNAL = ['icsub', 'google'];
 export function findDuplicate(c, events = Object.values(S.events)) {
   if (!c.date) return null;
   const t = norm(c.title);
-  const same = events.filter((e) => isMine(e) && !e.deleted && e.kind !== 'shift' && !e.rrule && e.date === c.date);
+  const onDay = (e) => (e.rrule ? occurrences({ date: e.date, endDate: e.endDate || e.date, rrule: e.rrule, exdates: e.exdates || [] }, c.date, c.date).some((o) => o.date === c.date) : e.date === c.date);
+  const same = events.filter((e) => isMine(e) && !e.deleted && e.kind !== 'shift' && onDay(e));
   return same.find((e) => { const et = norm(e.title); return et && t && (et === t || et.includes(t) || t.includes(et)); })
     || (c.start ? same.find((e) => !e.allDay && e.start === c.start && norm(e.loc) && norm(e.loc) === norm(c.loc)) : null)
     || null;
 }
+// 更新できない似た予定（繰り返しの予定・ほかのカレンダーから取り込んだ予定）：「別に追加」か「スキップ」だけ
+const fixedDup = (d) => !!(d && (d.rrule || EXTERNAL.includes(d.src)));
 const timeText = (x) => (x.allDay ? '終日' : x.start ? `${x.start}〜${x.end || ''}` : '時刻なし');
 export function diffOf(old, c) {
   const out = [];
@@ -44,11 +49,14 @@ export function diffOf(old, c) {
   return out;
 }
 
-function toRows(events) {
+// cal：カレンダーの画面から読み取ったとき。似た予定は、勝手に更新しないよう「スキップ」を初期値にする
+function toRows(events, cal = false) {
   return events.map((c, i) => {
     const dup = findDuplicate(c);
-    const diff = dup ? diffOf(dup, c) : [];
-    return { key: i, include: true, ...c, timeMode: c.allDay ? 'allday' : c.start ? 'time' : null, repeatOn: !!c.rrule, shareGroups: [], dup, diff, action: dup ? (diff.length ? 'update' : 'skip') : 'add' };
+    const fixed = fixedDup(dup);
+    const diff = dup && !fixed ? diffOf(dup, c) : [];
+    const action = !dup ? 'add' : fixed || cal || !diff.length ? 'skip' : 'update';
+    return { key: i, include: true, ...c, timeMode: c.allDay ? 'allday' : c.start ? 'time' : null, repeatOn: !!c.rrule, shareGroups: [], dup, fixed, diff, action };
   });
 }
 // 登録できる状態か（日付と、時間の決め方がそろっている）
@@ -113,7 +121,7 @@ function EventReader(props) {
       setText(null);
       setResult(r);
       if (r.people && r.people.length > 1 && !r.me) { setStep('person'); return; }
-      setRows(toRows(r.events));
+      setRows(toRows(r.events, isCalView(r)));
       setStep('review');
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : '読み取りに失敗しました');
@@ -123,7 +131,7 @@ function EventReader(props) {
   const pickPerson = (name) => {
     // 自分の分と、全員共通の分だけを残す（ほかの人の予定は登録しない）
     setResult({ ...result, me: name, events: result.events.filter((e) => !e.person || e.person === name) });
-    setRows(toRows(result.events.filter((e) => !e.person || e.person === name)));
+    setRows(toRows(result.events.filter((e) => !e.person || e.person === name), isCalView(result)));
     setStep('review');
   };
   const setRow = (k, patch) => setRows((rs) => rs.map((r) => (r.key === k ? { ...r, ...patch } : r)));
@@ -139,7 +147,7 @@ function EventReader(props) {
         title: r.title.trim(), date: r.date, endDate: isDate(r.endDate) && r.endDate >= r.date ? r.endDate : r.date,
         allDay: !timed, start: timed ? r.start : '', end: timed ? end || addHour(r.start) : '',
       };
-      if (r.action === 'update' && r.dup) {
+      if (r.action === 'update' && r.dup && !r.fixed) {
         const old = r.dup;
         return { ...old, ...base, loc: r.loc || old.loc || '', memo: r.memo && !norm(old.memo).includes(norm(r.memo)) ? [old.memo, r.memo].filter(Boolean).join('\n') : old.memo || '', meta: { ...(old.meta || {}), ...(r.url ? { url: r.url } : {}) } };
       }
@@ -169,7 +177,7 @@ function EventReader(props) {
         <>
           {text == null ? (
             <>
-              <p class="hint" style="margin:0 2px 12px">チラシ・案内のプリント・予約メールのスクショなどから、日付と時間を読み取ります。登録の前に、内容を確認・修正できます。</p>
+              <p class="hint" style="margin:0 2px 12px">チラシ・案内のプリント・予約メールのスクショなどから、日付と時間を読み取ります。Googleカレンダーなど、ほかのカレンダーアプリの画面のスクショ（数日分でも）なら、日付と曜日を照らし合わせて登録します。登録の前に、内容を確認・修正できます。</p>
               <div class="src-grid">
                 <label class="src-btn"><span class="ibox"><Icon name="camera" /></span>カメラで撮る<small>プリント・チラシ</small>
                   <input type="file" accept="image/*" capture="environment" onChange={(e) => e.currentTarget.files.length && addFiles(e.currentTarget.files)} /></label>
@@ -222,6 +230,13 @@ function EventReader(props) {
         <>
           {result && result.me && <p class="small muted" style="margin:0 2px 10px"><Icon name="user" size={13} /> 「{result.me}」さんの予定と、全員共通の予定だけを表示しています。</p>}
           <p class="hint" style="margin:0 2px 10px">読み取った内容です。分からなかった項目は空欄にしています。確認・修正してから登録してください。</p>
+          {isCalView(result) && (
+            <div class="notice" style="margin:0 0 10px"><Icon name="calendar" size={18} /><span>カレンダーの画面から読み取りました。日付は{result.header ? `画面の「${result.header.y}年${result.header.m}月」と` : ''}それぞれの日の曜日を照らし合わせて決めています。時刻は、画面に文字で書かれていたものだけを入れています。{result.dropped ? `祝日・六曜など予定ではないもの（${result.dropped}件）は除きました。` : ''}</span></div>
+          )}
+          {(() => {
+            const noTime = rows.filter((r) => r.include && r.action !== 'skip' && !r.timeMode);
+            return noTime.length > 1 ? <button class="btn sm line block" style="margin:0 0 10px" onClick={() => setRows((rs) => rs.map((r) => (r.include && r.action !== 'skip' && !r.timeMode ? { ...r, timeMode: 'allday' } : r)))}>時刻が分からない{noTime.length}件を、まとめて終日にする</button> : null;
+          })()}
           <div class="er-list">{rows.map((r) => <ReviewRow r={r} set={(p) => setRow(r.key, p)} />)}</div>
           {result && result.notes && <p class="small muted" style="margin:12px 2px 0">AIのメモ：{result.notes}</p>}
           {err && <div class="err">{err}</div>}
@@ -260,10 +275,12 @@ function ReviewRow({ r, set }) {
             <DateField class={'input grow' + (!isDate(r.date) ? ' miss' : uns('date') || uns('year') ? ' unsure' : '')} value={r.date || ''} aria-label="日付" onInput={(e) => set({ date: e.currentTarget.value, endDate: r.endDate && r.endDate > e.currentTarget.value ? r.endDate : e.currentTarget.value })} />
             {r.endDate && r.date && r.endDate !== r.date && <><span class="muted">〜</span><DateField class="input grow" value={r.endDate} min={r.date} aria-label="終了日" onInput={(e) => set({ endDate: e.currentTarget.value })} /></>}
           </div>
+          {isDate(r.date) && <div class="er-wd">{jpDay(r.date)}{r.endDate && r.endDate !== r.date && isDate(r.endDate) ? ` 〜 ${jpDay(r.endDate)}` : ''}</div>}
           {!isDate(r.date) && <div class="er-miss"><Icon name="alert" size={14} />日付が分かりませんでした。入力してください</div>}
+          {isDate(r.date) && r.wdMismatch && r.weekday && WD[dow(r.date)] !== r.weekday && <div class="er-miss"><Icon name="alert" size={14} />画像では「{r.weekday}曜日」ですが、この日付は{WD[dow(r.date)]}曜日です。日付を確認してください</div>}
           {isDate(r.date) && uns('year') && <div class="er-note">年は書かれていなかったため、{parts(r.date)[0]}年にしています。違う場合は直してください</div>}
-          {isDate(r.date) && uns('date') && !uns('year') && <div class="er-note">日付の読み取りに自信がありません。確認してください</div>}
-          {!r.timeMode && <div class="er-miss"><Icon name="alert" size={14} />時刻が分かりませんでした。終日にするか、時刻を入れてください</div>}
+          {isDate(r.date) && uns('date') && !uns('year') && !r.wdMismatch && <div class="er-note">日付の読み取りに自信がありません。確認してください</div>}
+          {!r.timeMode && r.include && r.action !== 'skip' && <div class="er-miss"><Icon name="alert" size={14} />時刻が分かりませんでした。終日にするか、時刻を入れてください</div>}
           <div style="margin-top:8px"><Seg value={r.timeMode} onChange={(v) => set({ timeMode: v })} options={[{ v: 'allday', l: '終日' }, { v: 'time', l: '時刻あり' }]} /></div>
           {r.timeMode === 'time' && (
             <div class="row" style="margin-top:8px">
@@ -300,9 +317,10 @@ function ReviewRow({ r, set }) {
           })()}
           {r.dup && (
             <div class="er-dup">
-              <div class="small" style="font-weight:700"><Icon name="copy" size={14} /> {r.diff.length ? 'すでに似た予定があります' : '同じ予定がすでに登録されています'}：{r.dup.title}（{jpDay(r.dup.date)} {timeText(r.dup)}）</div>
+              <div class="small" style="font-weight:700"><Icon name="copy" size={14} /> {r.diff.length ? 'すでに似た予定があります' : '同じ予定がすでに登録されています'}：{r.dup.title}（{jpDay(r.dup.rrule ? r.date : r.dup.date)} {timeText(r.dup)}）</div>
+              {r.fixed && <div class="small" style="margin-top:4px">{r.dup.rrule ? 'くりかえしの予定です。' : 'ほかのカレンダーから取り込んだ予定です。'}この画面からは変更しません。</div>}
               {r.diff.length > 0 && <table class="er-diff"><tbody>{r.diff.map(([k, a, b]) => <tr><th>{k}</th><td><s>{a}</s></td><td>→ <b>{b}</b></td></tr>)}</tbody></table>}
-              <Seg block value={r.action} onChange={(v) => set({ action: v })} options={[{ v: 'update', l: '更新する' }, { v: 'add', l: '別に追加' }, { v: 'skip', l: 'スキップ' }]} />
+              <Seg block value={r.action} onChange={(v) => set({ action: v })} options={r.fixed ? [{ v: 'add', l: '別に追加' }, { v: 'skip', l: 'スキップ' }] : [{ v: 'update', l: '更新する' }, { v: 'add', l: '別に追加' }, { v: 'skip', l: 'スキップ' }]} />
             </div>
           )}
         </div>

@@ -2,7 +2,7 @@
 import { fail, str, uuid, encrypt, decrypt, sha256hex } from './util.js';
 import { eGet, ePut, eDel } from './eph.js';
 import { parseIcs } from '../shared/ics.js';
-import { nowJST, addDays } from '../shared/dates.js';
+import { nowJST, addDays, toUTC } from '../shared/dates.js';
 
 const MAX_SUBS = 5;
 const MAX_EVENTS = 3000;
@@ -45,10 +45,16 @@ export async function removeSub(env, me, id) {
   ]);
 }
 
+// 解析の方法を変えたら上げる（同じ内容のURLでも、次の取り込みで作り直す）
+const PARSER_V = 2;
+
 export async function syncSub(env, id) {
   const sub = await env.DB.prepare('SELECT * FROM ics_subs WHERE id = ?').bind(id).first();
   if (!sub) return { ok: false };
   const me = sub.user_id;
+  const now = Date.now();
+  // 試した時刻を先に残す（大きすぎて途中で止まる取り込みがあっても、ほかの取り込みが後回しにならないように）
+  await env.DB.prepare('UPDATE ics_subs SET tried_at = ? WHERE id = ?').bind(now, id).run();
   let text;
   try {
     const url = await decrypt(env, sub.url_enc);
@@ -58,21 +64,34 @@ export async function syncSub(env, id) {
     if (text.length > 8_000_000) throw new Error('too large');
     if (!/BEGIN:VCALENDAR/.test(text)) throw new Error('not ics');
   } catch (e) {
-    const msg = /HTTP 40[134]/.test(String(e.message)) ? 'URLにアクセスできません（非公開URLが変わった可能性があります）' : '取り込みに失敗しました';
+    const msg = /HTTP 40[134]/.test(String(e.message)) ? 'URLにアクセスできません（非公開URLが変わった可能性があります）'
+      : /too large/.test(String(e.message)) ? 'カレンダーが大きすぎて取り込めません'
+        : /not ics/.test(String(e.message)) ? 'カレンダーのURLではないようです（iCal形式のURLを入れてください）' : '取り込みに失敗しました';
     await env.DB.prepare('UPDATE ics_subs SET last_error = ? WHERE id = ?').bind(msg, id).run();
     return { ok: false, error: msg };
   }
   const today = nowJST().date;
+  // 前回と同じ内容で、同じ日のうちなら、作り直さない（毎回の解析を省いて、取り込みの間隔を短くできるようにする）
+  const stamp = `${today}:${PARSER_V}:${(await sha256hex(text)).slice(0, 32)}`;
+  if (sub.content_hash === stamp && !sub.last_error) {
+    await env.DB.prepare('UPDATE ics_subs SET last_sync = ? WHERE id = ?').bind(now, id).run();
+    return { ok: true, count: sub.count, unchanged: true };
+  }
   const from = addDays(today, -62), to = addDays(today, 400);
-  const items = parseIcs(text, 20000).filter((e) => e.rrule || (e.endDate >= from && e.date <= to)).slice(0, MAX_EVENTS);
-  const existing = (await env.DB.prepare(`SELECT id, source_ref, title, start_date, end_date, start_time, end_time, all_day, location, rrule, exdates FROM events WHERE owner_id = ? AND source = 'icsub' AND source_ref LIKE ? AND deleted_at IS NULL`)
+  // 地域の時差・夏時間・繰り返し（第n曜日など）を反映して、日本時間の予定にする（期間外の1回だけの予定は含まれない）
+  const parsed = parseIcs(text, 20000, { today, from, to });
+  // 多すぎるときは、今日に近い予定を優先する
+  const t0 = toUTC(today);
+  const dist = (it) => (it.rrule ? -1 : Math.abs(toUTC(it.date) - t0));
+  const items = parsed.length > MAX_EVENTS ? parsed.slice().sort((a, b) => dist(a) - dist(b)).slice(0, MAX_EVENTS) : parsed;
+  const existing = (await env.DB.prepare(`SELECT id, source_ref, title, start_date, end_date, start_time, end_time, all_day, location, rrule, exdates, memo FROM events WHERE owner_id = ? AND source = 'icsub' AND source_ref LIKE ? AND deleted_at IS NULL`)
     .bind(me, id + ':%').all()).results;
   const exMap = new Map(existing.map((r) => [r.source_ref, r]));
-  const now = Date.now();
   const stmts = [];
   const seen = new Set();
   for (const it of items) {
-    const ref = id + ':' + (await sha256hex((it.uid || it.title + it.date) + '|' + (it.recurrenceId || ''))).slice(0, 32);
+    // 1回だけの予定・繰り返しの元は、これまでと同じ番号（UID）。分けた回・変更された回は「UID＋その回」
+    const ref = id + ':' + (await sha256hex((it.uid || it.title + it.date) + '|' + (it.sub || ''))).slice(0, 32);
     if (seen.has(ref)) continue;
     seen.add(ref);
     const rr = it.rrule ? JSON.stringify(it.rrule) : null;
@@ -80,7 +99,7 @@ export async function syncSub(env, id) {
     const prev = exMap.get(ref);
     const vals = [it.title, it.date, it.endDate, it.allDay ? null : it.start, it.allDay ? null : it.end, it.allDay ? 1 : 0, it.loc || null, rr, ex];
     if (prev) {
-      const same = prev.title === vals[0] && prev.start_date === vals[1] && prev.end_date === vals[2] && prev.start_time === vals[3] && prev.end_time === vals[4] && prev.all_day === vals[5] && prev.location === vals[6] && prev.rrule === vals[7] && prev.exdates === vals[8];
+      const same = prev.title === vals[0] && prev.start_date === vals[1] && prev.end_date === vals[2] && prev.start_time === vals[3] && prev.end_time === vals[4] && prev.all_day === vals[5] && prev.location === vals[6] && prev.rrule === vals[7] && prev.exdates === vals[8] && (prev.memo || null) === (it.memo || null);
       if (!same) stmts.push(env.DB.prepare('UPDATE events SET title=?, start_date=?, end_date=?, start_time=?, end_time=?, all_day=?, location=?, rrule=?, exdates=?, memo=?, updated_at=? WHERE id=?').bind(...vals, it.memo || null, now, prev.id));
     } else {
       stmts.push(env.DB.prepare(`INSERT INTO events (id, owner_id, kind, title, start_date, end_date, start_time, end_time, all_day, location, rrule, exdates, memo, category, visibility, detail, meta, source, source_ref, created_at, updated_at, updated_by)
@@ -88,15 +107,21 @@ export async function syncSub(env, id) {
         .bind(uuid(), me, ...vals, it.memo || null, sub.category || 'private', JSON.stringify({ subName: sub.name }), ref, now, now, me));
     }
   }
-  for (const r of existing) if (!seen.has(r.source_ref)) stmts.push(env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ? WHERE id = ?').bind(now, now, r.id));
+  // 元のカレンダーから消えた予定は消す。ただし、取り込む期間より前に終わった1回だけの予定は、過去の記録としてそのまま残す
+  for (const r of existing) {
+    if (seen.has(r.source_ref)) continue;
+    if (!r.rrule && r.end_date < from) continue;
+    stmts.push(env.DB.prepare('UPDATE events SET deleted_at = ?, updated_at = ? WHERE id = ?').bind(now, now, r.id));
+  }
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
-  await env.DB.prepare('UPDATE ics_subs SET last_sync = ?, last_error = NULL, count = ? WHERE id = ?').bind(now, seen.size, id).run();
+  await env.DB.prepare('UPDATE ics_subs SET last_sync = ?, last_error = NULL, count = ?, content_hash = ? WHERE id = ?').bind(now, seen.size, stamp, id).run();
   return { ok: true, count: seen.size };
 }
 
-export async function syncAllSubs(env) {
-  const rows = (await env.DB.prepare('SELECT id FROM ics_subs ORDER BY COALESCE(last_sync, 0) LIMIT 40').all()).results;
-  for (const r of rows) { try { await syncSub(env, r.id); } catch {} }
+// 定期実行（5分ごと）：最後に試してから14分以上たったものを、古い順に少しずつ（1回の実行の負荷を小さくする）
+export async function syncAllSubs(env, now = Date.now()) {
+  const rows = (await env.DB.prepare('SELECT id FROM ics_subs WHERE COALESCE(tried_at, 0) < ? ORDER BY COALESCE(tried_at, 0) LIMIT 3').bind(now - 14 * 60000).all()).results;
+  for (const r of rows) { try { await syncSub(env, r.id); } catch (e) { console.log('ics sync', e && e.message); } }
 }
 
 // ---------- Google カレンダー（OAuth。管理者が GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET を設定した場合のみ） ----------

@@ -273,9 +273,12 @@ export const ALTERS = [
   'ALTER TABLE users ADD COLUMN sess_gen INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE users ADD COLUMN recovery_hash TEXT',
   'ALTER TABLE users ADD COLUMN recovery_at INTEGER',
+  // 外部カレンダーの取り込み：前回の内容の要約（変わっていなければ作り直さない）と、最後に試した時刻
+  'ALTER TABLE ics_subs ADD COLUMN content_hash TEXT',
+  'ALTER TABLE ics_subs ADD COLUMN tried_at INTEGER',
 ];
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 let ensured = false;
 export async function ensureSchema(env) {

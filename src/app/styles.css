@@ -705,6 +705,15 @@ div.wx-row, button.wx-row.muted { border: 1px dashed var(--line2); border-radius
 .ev-wx-b .num { display: inline-flex; align-items: center; gap: 2px; }
 .ev-wx-at { margin: 8px 2px 2px; padding: 8px 10px; border-radius: 10px; background: var(--bg2); color: var(--ink2); line-height: 1.5; }
 .danger-text { color: var(--out); }
+/* 手順の折りたたみ（ほかのカレンダーと連携） */
+.howto { margin: 8px 0 0; border: 1px solid var(--line2); border-radius: var(--r-sm); background: #fff; }
+.howto > summary { cursor: pointer; list-style: none; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: .88rem; font-weight: 700; color: var(--ink); }
+.howto > summary::-webkit-details-marker { display: none; }
+.howto > summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); opacity: .55; flex: none; }
+.howto[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+.howto ol { margin: 0; padding: 0 14px 4px 32px; font-size: .84rem; line-height: 1.65; color: var(--ink); }
+.howto ol li { margin: 2px 0; overflow-wrap: anywhere; }
+.howto p { margin: 6px 12px 12px; font-size: .8rem; line-height: 1.55; color: var(--muted); }
 @media (max-width: 380px) { .wx-row .where { display: none; } }
 .wx-attr { display: block; padding: 0 12px 6px; text-align: right; font-size: .7rem; color: var(--muted); text-decoration: none; }
 .wx-today .wx-attr { padding: 0 14px 8px; }
@@ -861,6 +870,7 @@ div.wx-strip.wx-row, button.wx-strip.wx-row { margin: 0 0 8px; min-height: 40px;
 .input.unsure { border-color: #E2B54F; background: #FFF9EA; }
 .er-miss { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: .78rem; font-weight: 700; color: var(--out); }
 .er-note { margin-top: 6px; font-size: .78rem; color: #7A5B1C; }
+.er-wd { margin-top: 4px; font-size: .8rem; font-weight: 700; color: var(--ink2); }
 .er-dup { margin-top: 10px; padding: 10px; border-radius: 14px; background: var(--in-bg); color: #2F4F73; }
 .er-diff { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: .8rem; }
 .er-diff th { text-align: left; white-space: nowrap; padding: 3px 8px 3px 0; color: var(--ink2); font-weight: 700; vertical-align: top; }

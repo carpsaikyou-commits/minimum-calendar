@@ -11,21 +11,29 @@ const CATS = ['work', 'private', 'date', 'friends', 'family', 'travel', 'anniv',
 const FIELDS = ['title', 'date', 'end_date', 'start', 'end', 'year', 'location', 'repeat'];
 const REPEATS = ['none', 'daily', 'weekly', 'monthly', 'yearly'];
 const WITH = ['none', 'couple', 'family', 'friends', 'work'];
+// 画像の種類。カレンダーアプリの画面のスクリーンショットなら calendar_*
+const VIEWS = ['calendar_month', 'calendar_week', 'calendar_day', 'calendar_list', 'other'];
 
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['events', 'people', 'notes'],
+  required: ['view', 'header_year', 'header_month', 'events', 'people', 'notes'],
   properties: {
+    view: { type: 'string', enum: VIEWS },
+    header_year: { type: ['integer', 'null'] },
+    header_month: { type: ['integer', 'null'] },
     events: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'date', 'end_date', 'start', 'end', 'end_estimated', 'all_day', 'location', 'memo', 'url', 'person', 'category', 'repeat', 'with', 'unsure'],
+        required: ['title', 'date', 'end_date', 'day', 'month', 'weekday', 'start', 'end', 'end_estimated', 'all_day', 'location', 'memo', 'url', 'person', 'category', 'repeat', 'with', 'unsure'],
         properties: {
           title: { type: 'string' },
           date: { type: ['string', 'null'] },
+          day: { type: ['integer', 'null'] },
+          month: { type: ['integer', 'null'] },
+          weekday: { type: 'string', enum: ['', ...WD] },
           end_date: { type: ['string', 'null'] },
           start: { type: ['string', 'null'] },
           end: { type: ['string', 'null'] },
@@ -58,7 +66,7 @@ function instruction(today, nameHint) {
     `- 年が書かれていない場合は、今日（${today}）以降でいちばん近い年にし、unsure に "year" を入れてください。`,
     '- 「明日」「来週の土曜」など、今日から決まる書き方は日付に直してかまいません。',
     '- 日付が書かれていない・読めない場合は date を null にしてください。推測で日付を作らないでください。',
-    '- 「23日」のように月が書かれていない日付は、今日以降でいちばん近いその日にしてください。',
+    '- 「23日」のように月が書かれていない日付は、今日以降でいちばん近いその日にしてください（カレンダーの画面では、画面に表示されている年月の日にしてください）。',
     '- start："HH:MM"（24時間表記）。書かれていない開始時刻は null。開始時刻を推測で作らないでください。',
     '- end："HH:MM"。書かれていればその時刻で end_estimated は false。書かれていないときは、開始時刻があり、食事なら2時間・病院なら1時間のように一般的な長さが分かる予定に限って目安の時刻を入れ、end_estimated を true に。目安も立たなければ null（end_estimated は false）。',
     '- all_day：「終日」など一日中の予定だと書かれていれば true。給料日・締め切り・誕生日・休みのように、時刻のない性質の予定も true。時刻が書かれていれば false。どちらとも言えなければ null。',
@@ -72,6 +80,18 @@ function instruction(today, nameHint) {
     nameHint ? `- 利用者本人の名前は「${nameHint}」の可能性があります。` : '',
     '- notes：気になった点を日本語で短く（なければ ""）。',
     '- 書かれていない情報を作らないでください。',
+    '',
+    '日付と曜日（すべての画像・文章で）：',
+    '- day：その予定の日の「日にち」の数字（例：「23日」「12/23」の23）。month：その数字のすぐそばに月が書かれていれば（例：「12/23」「1月2日」の12・1）その月、なければ null。',
+    '- weekday：その日の曜日が書かれていれば（例：「(水)」「水曜日」「WED」、カレンダーの列の見出し）日〜土の1文字で。書かれていなければ ""。曜日を計算で作らないでください。',
+    '',
+    'カレンダーアプリの画面（Googleカレンダー・iPhoneのカレンダー・TimeTreeなど）のスクリーンショットのとき：',
+    '- view：月の表示=calendar_month、週や数日の表示=calendar_week、1日の表示=calendar_day、予定の一覧=calendar_list。カレンダーの画面でなければ other。',
+    '- header_year / header_month：画面の上などに表示されている年・月（例：「2026年12月」「December 2026」）。表示がなければ null。',
+    '- 予定ごとに、その予定が置かれている日の day と weekday（列の見出しや日付の横の曜日）を必ず入れてください。前の月・次の月の日（薄い色の日）なら month も入れてください。',
+    '- 時刻は、予定の中や横に「10:00」「10時〜」のように文字で書かれているものだけを start / end に入れてください。予定の帯の位置や長さから時刻を推測しないでください。書かれていなければ null。',
+    '- 画面に表示されている祝日の名前・六曜（大安など）・天気・日付の数字そのものは予定ではありません。events に入れないでください。',
+    '- いくつかの日にまたがる帯の予定は、1件にして date と end_date を入れてください。',
   ].filter(Boolean).join('\n');
 }
 
@@ -120,22 +140,114 @@ export function firstRepeatDate(rrule, date, today, text = '') {
   return date;
 }
 
+// ---------- 日付と曜日の照合 ----------
+// AIが返した「日にち・曜日・画面の年月」から、正しい日付をこちらで決める（AIの日付の計算を信用しない）。
+// ・カレンダーの画面：画面の年月とその前後の月から、日にちと曜日が合う日を選ぶ（週の表示が月をまたぐときも正しくなる）
+// ・チラシなど：「12/23(水)」の曜日と日付が合わなければ、曜日が合う年に直す（年が書かれていないとき）か、確認を求める
+const HOLIDAYS = /^(元日|元旦|成人の日|建国記念の日|建国記念日|天皇誕生日|春分の日|昭和の日|憲法記念日|みどりの日|こどもの日|海の日|山の日|敬老の日|秋分の日|スポーツの日|体育の日|文化の日|勤労感謝の日|振替休日|国民の休日|祝日|休日|大安|仏滅|先勝|友引|先負|赤口)$/;
+const ymKey = (y, m) => y * 12 + m - 1;
+const fromKey = (k) => [Math.floor(k / 12), (k % 12) + 1];
+const dateOf = (y, m, d) => { const s = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return isDate(s) ? s : null; };
+const intIn = (v, a, b) => (Number.isInteger(v) && v >= a && v <= b ? v : null);
+
+// 画面の年月（年が出ていなければ、今日にいちばん近い年）
+export function headerMonth(raw, today) {
+  const m = intIn(raw && raw.header_month, 1, 12);
+  if (!m) return null;
+  let y = intIn(raw && raw.header_year, 2000, 2100);
+  if (!y) {
+    const [ty, tm] = parts(today);
+    y = [ty, ty + 1, ty - 1].sort((a, b) => Math.abs(ymKey(a, m) - ymKey(ty, tm)) - Math.abs(ymKey(b, m) - ymKey(ty, tm)))[0];
+  }
+  return { y, m };
+}
+
+// 1件の予定の日付を決める。e: { date, day, month, weekday, unsure }。戻り値 { date, unsure, wdMismatch }
+export function resolveDate(e, hdr, today, isCal) {
+  const day = intIn(e.day, 1, 31);
+  const mon = intIn(e.month, 1, 12);
+  const wd = WD.includes(e.weekday) ? e.weekday : '';
+  const matchWd = (d) => !wd || WD[dow(d)] === wd;
+  const unsure = new Set(e.unsure || []);
+  if (day && (isCal || !e.date)) {
+    const [ty, tm] = parts(today);
+    const base = hdr ? ymKey(hdr.y, hdr.m) : ymKey(ty, tm);
+    let keys;
+    if (mon) {
+      // 月が書かれている：画面（または今日）の年月にいちばん近い、その月
+      const y0 = Math.floor(base / 12);
+      keys = [y0 - 1, y0, y0 + 1].map((y) => ymKey(y, mon)).sort((a, b) => Math.abs(a - base) - Math.abs(b - base));
+    } else if (hdr) keys = [base, base + 1, base - 1]; // 画面の月 → 次の月 → 前の月（週の表示が月をまたぐとき・前後の月の薄い日）
+    else keys = [base, base + 1, base - 1, base + 2]; // 年月の表示がない：今日の月の近く
+    // 画面の月の前後の月は、カレンダーの画面に実際に出る日だけ（前の月は最後の1週間、次の月は最初の2週間まで）
+    const shown = (k) => {
+      if (!hdr || mon || k === base) return true;
+      const [y, m] = fromKey(k);
+      return k === base - 1 ? day >= new Date(Date.UTC(y, m, 0)).getUTCDate() - 6 : k === base + 1 ? day <= 14 : false;
+    };
+    const cands = keys.filter(shown).map((k) => { const [y, m] = fromKey(k); return dateOf(y, m, day); }).filter(Boolean);
+    const fit = cands.filter(matchWd);
+    if (fit.length) {
+      // 曜日が合う日。複数あるときは AI の日付と同じものか、画面の月を優先し、確認を求める
+      const pick = (e.date && fit.includes(e.date)) ? e.date : fit[0];
+      if (fit.length > 1 && !wd) unsure.add('date');
+      if (fit.length > 1 && wd && !(e.date && fit.includes(e.date))) unsure.add('date');
+      if (!hdr && !mon) unsure.add('year');
+      else unsure.delete('year');
+      if (wd) unsure.delete('date');
+      return { date: pick, unsure: [...unsure], wdMismatch: false };
+    }
+    // 曜日が合う日がない：画面の月の日にして、確認を求める
+    const d = cands[0] || e.date || null;
+    if (d) unsure.add('date');
+    return { date: d, unsure: [...unsure], wdMismatch: !!(d && wd) };
+  }
+  if (e.date && wd && !matchWd(e.date)) {
+    // 年が書かれていない日付で曜日が合わない → 曜日が合う年（今日に近い順）に直す
+    if (unsure.has('year')) {
+      const [y, m, d] = parts(e.date);
+      const [ty] = parts(today);
+      const alt = [ty, ty + 1, ty - 1, ty + 2].map((yy) => dateOf(yy, m, d)).filter((x) => x && matchWd(x) && x >= addDays(today, -60));
+      if (alt.length) return { date: alt[0], unsure: [...unsure], wdMismatch: false };
+    }
+    unsure.add('date');
+    return { date: e.date, unsure: [...unsure], wdMismatch: true };
+  }
+  return { date: e.date, unsure: [...unsure], wdMismatch: false };
+}
+
 // AIの出力を、確認画面で使う形に整える（不明な日付・時刻は null のまま）
 export function normalizeEvents(raw, today, nameHint = '') {
   const list = Array.isArray(raw?.events) ? raw.events.slice(0, 80) : [];
+  const view = VIEWS.includes(raw?.view) ? raw.view : 'other';
+  const isCal = view !== 'other';
+  const hdr = isDate(today) ? headerMonth(raw, today) : null;
+  let dropped = 0;
   const people = [...new Set((Array.isArray(raw?.people) ? raw.people : []).map((p) => clip(p, 40)).filter(Boolean))].slice(0, 60);
   const out = [];
   for (const e of list) {
     const title = clip(e?.title, 80);
     if (!title) continue;
-    const date = normDate(e.date);
+    // カレンダーの画面に出ている祝日名・六曜は予定ではない
+    if (isCal && HOLIDAYS.test(title.replace(/\s/g, ''))) { dropped++; continue; }
+    let date = normDate(e.date);
     let endDate = normDate(e.end_date);
+    const span = date && endDate && endDate >= date ? diffDays(date, endDate) : 0;
+    let wdMismatch = false;
+    let unsure0 = Array.isArray(e.unsure) ? e.unsure : [];
+    const weekday = WD.includes(e.weekday) ? e.weekday : '';
+    if (isDate(today)) {
+      const r = resolveDate({ date, day: e.day, month: e.month, weekday, unsure: unsure0 }, hdr, today, isCal);
+      if (r.date !== date) { date = r.date; endDate = date && span ? addDays(date, span) : date; }
+      unsure0 = r.unsure;
+      wdMismatch = r.wdMismatch;
+    }
     if (!date || !endDate || endDate < date || diffDays(date, endDate) > 60) endDate = date;
     const start = normTime(e.start);
     let end = start ? normTime(e.end) : null;
     if (end && end === start) end = null;
     const allDay = e.all_day === true && !start ? true : start ? false : null; // null＝時刻が分からない
-    const unsure = [...new Set((Array.isArray(e.unsure) ? e.unsure : []).filter((f) => FIELDS.includes(f)))];
+    const unsure = [...new Set(unsure0.filter((f) => FIELDS.includes(f)))];
     if (date && today && date < addDays(today, -400)) unsure.push('date');
     // 終了時刻の目安（書かれていない）は、確定せず「目安」として確認してもらう
     const endGuess = !!(end && e.end_estimated === true);
@@ -148,6 +260,7 @@ export function normalizeEvents(raw, today, nameHint = '') {
       rrule: date ? toRrule(e.repeat, date) : null,
       with: WITH.includes(e.with) && e.with !== 'none' ? e.with : null,
       unsure,
+      weekday, wdMismatch,
     });
   }
   // 複数人の表：本人の名前が分かれば、本人と全員共通の分だけを残す（他の人の予定は返さない）
@@ -157,7 +270,7 @@ export function normalizeEvents(raw, today, nameHint = '') {
     me = people.find((p) => p.replace(/\s/g, '') === h) || people.find((p) => p.includes(h) || h.includes(p)) || null;
   }
   const events = me ? out.filter((e) => !e.person || e.person === me) : out;
-  return { events, people: people.length > 1 ? people : [], me, notes: clip(raw?.notes, 400) || '' };
+  return { events, people: people.length > 1 ? people : [], me, notes: clip(raw?.notes, 400) || '', view, header: hdr, dropped };
 }
 
 export async function readEvents(env, body) {

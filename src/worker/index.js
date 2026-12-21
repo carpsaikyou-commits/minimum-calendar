@@ -11,7 +11,6 @@ import { serveMedia } from './media.js';
 const SECURITY = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'same-origin',
-  'x-frame-options': 'DENY',
   'permissions-policy': 'camera=(self), microphone=(), geolocation=(self)',
 };
 const CSP = [
@@ -25,7 +24,8 @@ const CSP = [
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  // エンディングノートのアプリの中に表示できるようにする（2026-12-19 に本番で変更された内容を、ソースにも反映）
+  "frame-ancestors 'self' https://endingnote.rikutotakemoto.com https://ending.rikutotakemoto.com",
 ].join('; ');
 // 使い方ガイド：動画・画像は同じサイトから（/guide/m/）
 const GUIDE_CSP = [

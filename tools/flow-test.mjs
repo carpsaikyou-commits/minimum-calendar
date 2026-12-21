@@ -51,8 +51,10 @@ console.log('■ はじめての人');
   await shot(page, 'f02-shift-onetap');
   // まとめて
   await page.click('.shift-card .seg button >> nth=1'); await wait(page);
-  const days = await page.$$('.sday:not(.out)');
-  await days[20].click(); await days[21].click(); await days[22].click();
+  // シフトがまだない日を3日選ぶ（今日の日付によっては、上のワンタップで入れた日と重なるため）
+  const days = [];
+  for (const d of (await page.$$('.sday:not(.out)')).slice(10)) { if (!(await d.$('.sc'))) days.push(d); if (days.length === 3) break; }
+  await days[0].click(); await days[1].click(); await days[2].click();
   await page.click('.palette .tchip >> nth=2'); await wait(page, 500);
   ok((await page.$$('.sday .sc')).length === 5, 'まとめて3日に「遅番」');
   await shot(page, 'f03-shift-bulk');

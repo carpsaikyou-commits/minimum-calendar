@@ -1,4 +1,4 @@
-// 定期実行：通知の送信（5分ごと）、外部カレンダーの取り込み（30分ごと）
+// 定期実行：通知の送信（5分ごと）、外部カレンダーの取り込み（それぞれ約15分ごと）、Google連携（30分ごと）
 import { parseJ } from './util.js';
 import { nowJST, addDays, toMin, jstToMs, fmtMDW, diffDays } from '../shared/dates.js';
 import { occurrences } from '../shared/recur.js';
@@ -78,8 +78,8 @@ export async function runCron(env, event) {
   try { await flushShiftChanges(env, Math.max(at, Date.now())); } catch (e) { console.log('shift notice error', e && e.message); }
   try { await runScheduledNotices(env, at); } catch (e) { console.log('scheduled notice error', e && e.message); }
   const minute = new Date(at).getUTCMinutes();
+  try { await syncAllSubs(env); } catch (e) { console.log('ics error', e && e.message); }
   if (minute % 30 < 5) {
-    try { await syncAllSubs(env); } catch (e) { console.log('ics error', e && e.message); }
     try { await googleSyncAll(env); } catch (e) { console.log('google error', e && e.message); }
   }
   if (minute < 5) {
