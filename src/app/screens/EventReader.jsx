@@ -196,7 +196,7 @@ function EventReader(props) {
             </>
           )}
           {busy && <p class="hint" style="text-align:center">読み込み中…</p>}
-          {err && <div class="err">{err}</div>}
+          {err && <div class="err">{err}</div>}{err && err.includes('利用上限') && <p class="hint" style="margin:8px 2px 0">Googleカレンダーなどの予定は、設定 →「ほかのカレンダーと連携」でURLを登録すると、AIを使わずに自動で取り込めます。</p>}
           <AiNotice ai={ai} consent={consent} setConsent={setConsent} what="予定" />
         </>
       )}
@@ -212,7 +212,7 @@ function EventReader(props) {
             {imgs.length > 1 && <button class="btn sm danger" onClick={() => { setImgs(imgs.filter((_, i) => i !== cur)); setCur(0); }}><Icon name="trash" size={16} />この画像を外す</button>}
           </div>
           {imgs.length > 1 && <div class="thumbs">{imgs.map((x, i) => <button class={i === cur ? 'on' : ''} onClick={() => setCur(i)} aria-label={`${i + 1}枚目`}><Thumb c={x.c} /></button>)}</div>}
-          {err && <div class="err">{err}</div>}
+          {err && <div class="err">{err}</div>}{err && err.includes('利用上限') && <p class="hint" style="margin:8px 2px 0">Googleカレンダーなどの予定は、設定 →「ほかのカレンダーと連携」でURLを登録すると、AIを使わずに自動で取り込めます。</p>}
           <div style="margin-top:12px"><AiNotice ai={ai} consent={consent} setConsent={setConsent} what="予定" /></div>
         </>
       )}
@@ -239,7 +239,7 @@ function EventReader(props) {
           })()}
           <div class="er-list">{rows.map((r) => <ReviewRow r={r} set={(p) => setRow(r.key, p)} />)}</div>
           {result && result.notes && <p class="small muted" style="margin:12px 2px 0">AIのメモ：{result.notes}</p>}
-          {err && <div class="err">{err}</div>}
+          {err && <div class="err">{err}</div>}{err && err.includes('利用上限') && <p class="hint" style="margin:8px 2px 0">Googleカレンダーなどの予定は、設定 →「ほかのカレンダーと連携」でURLを登録すると、AIを使わずに自動で取り込めます。</p>}
         </>
       )}
 

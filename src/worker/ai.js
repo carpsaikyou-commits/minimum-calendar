@@ -272,7 +272,10 @@ export async function readWithWorkersAi(env, images, text, prompt, model, schema
       chat_template_kwargs: { enable_thinking: false },
     });
   } catch (e) {
-    console.log('workers-ai error', String(e && e.message || e).slice(0, 300));
+    const m = String(e && e.message || e);
+    console.log('workers-ai error', m.slice(0, 300));
+    // 1日の無料枠（アカウント全体で共有）を使い切ったとき：何度試しても同じなので、理由をそのまま伝える
+    if (/\b4006\b|daily free allocation/i.test(m)) fail(503, 'AI読み取りの1日の利用上限に達したため、いまは読み取れません。時間をおいて（翌朝9時以降に）もう一度お試しください。');
     fail(502, 'AIでの読み取りに失敗しました。少し時間をおいてお試しください');
   }
   const msg = r?.choices?.[0]?.message;
